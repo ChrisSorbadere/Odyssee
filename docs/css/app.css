@@ -295,3 +295,16 @@ nav.barre button{position:relative}
 .doc .txt{text-align:left}
 .doc .echeance{white-space:normal}
 .statut{white-space:nowrap;flex-direction:row}
+
+/* Réservations et budget */
+.resa .txt .p{white-space:normal}
+.budget-tete{display:flex;align-items:center;justify-content:space-between}
+.budget-tete b{display:block;font-family:var(--f-titre);font-weight:400;font-size:var(--t-6);color:var(--c-accent);line-height:1.1}
+.budget-tete span{font-size:var(--t-2);color:var(--c-texte-2)}
+.jauge{height:8px;border-radius:4px;background:#ffffff12;overflow:hidden;margin:10px 0 6px}
+.jauge i{display:block;height:100%;background:var(--c-ok);border-radius:4px}
+.jauge.depasse i{background:var(--c-erreur)}
+button.dep{width:100%;text-align:left;justify-content:space-between}
+.dep-t{display:flex;flex-direction:column;min-width:0}
+.dep-t small{font-size:var(--t-1);color:var(--c-texte-2)}
+.statut svg.i{width:16px;height:16px}

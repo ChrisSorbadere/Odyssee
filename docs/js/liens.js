@@ -6,8 +6,8 @@
   const ui = Od.ui;
   const L = Od.Liens = {};
   const CATS = [
-    ['vols', 'Vols'], ['logement', 'Logement'], ['trains', 'Trains et bus'],
-    ['place', 'Sur place'], ['demarches', 'Démarches et sécurité'], ['perso', 'Mes liens']
+    ['vols', 'Vols'], ['logement', 'Logement'], ['trains', 'Trains, bus, bateaux, voitures'],
+    ['place', 'Sur place'], ['formalites', 'Formalités, documents, santé'], ['demarches', 'Sécurité et conseils aux voyageurs'], ['perso', 'Mes liens']
   ];
   const DEFAUT = [
     ['vols', 'Google Flights', 'https://www.google.com/travel/flights', 'Comparer les vols, suivre les prix'],
@@ -29,6 +29,21 @@
     ['demarches', 'Fil d’Ariane', 'https://pastel.diplomatie.gouv.fr/fildariane/', 'Signaler son voyage au ministère (France)'],
     ['demarches', 'Recomendaciones de viaje', 'https://www.exteriores.gob.es/es/ServiciosAlCiudadano/Paginas/Recomendaciones-de-viaje.aspx', 'Ministerio de Asuntos Exteriores (España)']
   ].map(([cat, nom, url, desc], i) => ({ id: 'd' + i, cat, nom, url, desc }));
+  // ajoutés en décembre 2026 (identifiants fixes, pour les proposer une seule fois aux listes existantes)
+  DEFAUT.push(...[
+    ['n1', 'formalites', 'Sherpa', 'https://apply.joinsherpa.com/travel-restrictions', 'Conditions d’entrée et visas selon ta nationalité'],
+    ['n2', 'formalites', 'ESTA (États-Unis)', 'https://esta.cbp.dhs.gov', 'Autorisation de voyage : uniquement sur ce site officiel'],
+    ['n3', 'formalites', 'Passeport français (ANTS)', 'https://passeport.ants.gouv.fr', 'Pré-demande et suivi du passeport'],
+    ['n4', 'formalites', 'Cita previa DNI y pasaporte', 'https://www.citapreviadnie.es', 'Rendez-vous pour DNI et passeport espagnols'],
+    ['n5', 'formalites', 'Institut Pasteur', 'https://www.pasteur.fr/fr/sante/vaccinations-internationales-et-conseils-aux-voyageurs', 'Vaccins, paludisme et santé par pays'],
+    ['n6', 'place', 'Airalo (eSIM)', 'https://www.airalo.com', 'Internet mobile hors de l’Union européenne'],
+    ['n7', 'place', 'Moovit', 'https://moovitapp.com', 'Transports en commun en ville'],
+    ['n8', 'place', 'GetYourGuide', 'https://www.getyourguide.fr', 'Visites et activités'],
+    ['n9', 'place', 'Weather Spark', 'https://fr.weatherspark.com', 'Climat moyen mois par mois'],
+    ['n10', 'trains', 'DiscoverCars', 'https://www.discovercars.com', 'Comparer les locations de voiture'],
+    ['n11', 'trains', 'Direct Ferries', 'https://www.directferries.fr', 'Ferries et bateaux'],
+    ['n12', 'vols', 'AirHelp', 'https://www.airhelp.com/fr/', 'Indemnisation d’un vol retardé ou annulé']
+  ].map(([id, cat, nom, url, desc]) => ({ id, cat, nom, url, desc })));
 
   let liens = [];
   let organiser = false;
@@ -102,7 +117,7 @@
     });
     $('#ld-non').onclick = ui.fermer;
     $('#ld-oui').onclick = () => {
-      liens = [...DEFAUT.map(x => ({ ...x })), ...liens.filter(x => !x.id.startsWith('d'))];
+      liens = [...DEFAUT.map(x => ({ ...x })), ...liens.filter(x => !DEFAUT.some(d => d.id === x.id))];
       sauver(); ui.fermer(); L.liste(); ui.toast('Liens d’origine rétablis');
     };
   }
@@ -139,5 +154,16 @@
     };
   }
 
-  Od.lire('liens', null).then(l => { liens = Array.isArray(l) ? l : DEFAUT.map(x => ({ ...x })); if (document.querySelector('#e-liens.actif')) L.liste(); });
+  Promise.all([Od.lire('liens', null), Od.lire('liens-vus', null)]).then(([l, vus]) => {
+    if (!Array.isArray(l)) liens = DEFAUT.map(x => ({ ...x }));
+    else {
+      liens = l;
+      // nouveaux liens fournis : ajoutés une seule fois (ceux que tu as supprimés ne reviennent pas)
+      const deja = new Set(vus || DEFAUT.filter(x => /^d\d+$/.test(x.id)).map(x => x.id));
+      const nouveaux = DEFAUT.filter(x => !deja.has(x.id) && !liens.some(y => y.id === x.id));
+      if (nouveaux.length) { liens.push(...nouveaux.map(x => ({ ...x }))); sauver(); }
+    }
+    Od.ecrire('liens-vus', DEFAUT.map(x => x.id));
+    if (document.querySelector('#e-liens.actif')) L.liste();
+  });
 })();

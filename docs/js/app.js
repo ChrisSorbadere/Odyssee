@@ -226,7 +226,7 @@
     ouvrir({
       titre: v.titre,
       corps: `<div class="statut"><i style="background:${coul}"></i>${v.statut === 'prevu' ? 'Prévu' : 'Réalisé'}${v.demo ? ' · exemple' : ''}</div>
-        <div class="ligne-info">${esc(Od.periode(v))} · <span class="num">${Od.nombre(Od.kmVoyage(v))} km</span></div>${itineraire(v)}${Od.Valise ? Od.Valise.section(v) : ''}${Od.Notes ? Od.Notes.section({ type: 'voyage', voyageId: v.id }) : ''}`,
+        <div class="ligne-info">${esc(Od.periode(v))} · <span class="num">${Od.nombre(Od.kmVoyage(v))} km</span></div>${itineraire(v)}${Od.Prepa ? Od.Prepa.sectionReservations(v) + Od.Prepa.sectionBudget(v) : ''}${Od.Valise ? Od.Valise.section(v) : ''}${Od.Notes ? Od.Notes.section({ type: 'voyage', voyageId: v.id }) : ''}`,
       pied: `<button class="bouton ligne" id="d-voir">${ico('oeil')}Carte</button><button class="bouton ligne" id="d-modif">${ico('crayon')}Modifier</button><button class="bouton danger" id="d-suppr" aria-label="Supprimer">${ico('poubelle')}</button>`
     });
     $('#d-voir').onclick = () => { fermer(); aller('carte'); setTimeout(() => Od.Carte.cibler(v), 60); };
@@ -531,7 +531,7 @@
     const v = { id: edOrig ? edOrig.id : Od.id(), statut: ed.statut, debut: debut || '', fin: fin || debut || '', etapes, trajets };
     v.titre = (ed.titre || '').trim() || titreAuto(v);
     if (edOrig && edOrig.demo) v.demo = true;
-    if (edOrig && edOrig.valise) v.valise = edOrig.valise;
+    if (edOrig) for (const k of ['valise', 'reservations', 'depenses', 'budget']) if (edOrig[k]) v[k] = edOrig[k];
     voyages = edOrig ? voyages.map(x => (x.id === v.id ? v : x)) : [...voyages, v];
     const modif = !!edOrig;
     sauver(); ed = null; tout();
