@@ -34,6 +34,8 @@
     nav();
     if (id === 'carte') Od.Carte.taille();
     if (id === 'voyages') listeVoyages();
+    if (id === 'notes' && Od.Notes) Od.Notes.liste();
+    if (id === 'liens' && Od.Liens) Od.Liens.liste();
   }
   $('#nav').addEventListener('click', e => { const b = e.target.closest('[data-onglet]'); if (b) aller(b.dataset.onglet); });
 
@@ -217,7 +219,7 @@
     ouvrir({
       titre: v.titre,
       corps: `<div class="statut"><i style="background:${coul}"></i>${v.statut === 'prevu' ? 'Prévu' : 'Réalisé'}${v.demo ? ' · exemple' : ''}</div>
-        <div class="ligne-info">${esc(Od.periode(v))} · <span class="num">${Od.nombre(Od.kmVoyage(v))} km</span></div>${itineraire(v)}`,
+        <div class="ligne-info">${esc(Od.periode(v))} · <span class="num">${Od.nombre(Od.kmVoyage(v))} km</span></div>${itineraire(v)}${Od.Notes ? Od.Notes.section({ type: 'voyage', voyageId: v.id }) : ''}`,
       pied: `<button class="bouton ligne" id="d-voir">${ico('oeil')}Carte</button><button class="bouton ligne" id="d-modif">${ico('crayon')}Modifier</button><button class="bouton danger" id="d-suppr" aria-label="Supprimer">${ico('poubelle')}</button>`
     });
     $('#d-voir').onclick = () => { fermer(); aller('carte'); setTimeout(() => Od.Carte.cibler(v), 60); };
@@ -240,7 +242,7 @@
       corps: `<div class="statut"><i style="background:${statut[1]}"></i>${statut[0]}</div>
         ${villes.length ? `<div class="section-titre" style="margin-top:8px">Villes visitées</div><div class="liste-simple">${villes.map(c => `<span class="puce">${esc(c.n)}</span>`).join('')}</div>` : ''}
         ${vs.length ? `<div class="section-titre">Voyages</div>${vs.map(ligneVoyage).join('')}` : '<p class="ligne-info">Aucun voyage enregistré dans ce pays.</p>'}
-        <p class="ligne-info" style="margin-top:16px">Les notes liées aux pays arrivent à l'étape 2.</p>`
+        ${Od.Notes ? Od.Notes.section({ type: 'pays', cc }) : ''}`
     });
   }
   function ficheVille(c) {
@@ -252,7 +254,7 @@
       corps: `<div class="ligne-info">${esc(Od.nomPays(c.cc))}</div>
         ${etape.length ? `<div class="section-titre" style="margin-top:8px">Étape de ${etape.length} voyage${etape.length > 1 ? 's' : ''}</div>${etape.map(ligneVoyage).join('')}` : ''}
         ${escale.length ? `<div class="section-titre">Escale</div>${escale.map(ligneVoyage).join('')}` : ''}
-        <p class="ligne-info" style="margin-top:16px">Les notes liées aux villes arrivent à l'étape 2.</p>`
+        ${Od.Notes ? Od.Notes.section({ type: 'ville', ville: { n: c.n, cc: c.cc, lat: c.lat, lon: c.lon } }) : ''}`
     });
   }
 
@@ -318,7 +320,7 @@
     const p = ch.split(':');
     if (p[0] === 'e') ed.etapes[+p[1]] = val; else ed.trajets[+p[1]].escales[+p[2]].ville = val;
   }
-  async function suggerer(ch, q) {
+  async function suggerer(ch, q, choisir) {
     const num = ++rechercheN;
     fermerSuggestions();
     if (Od.norm(q).length < 2) return;
@@ -333,7 +335,7 @@
       b.append(n, s);
       b.addEventListener('pointerdown', ev => ev.preventDefault());
       b.addEventListener('click', () => {
-        ecrireChemin(ch.dataset.chemin, v);
+        (choisir || (x => ecrireChemin(ch.dataset.chemin, x)))(v);
         ch.querySelector('input').value = v.n; ch.classList.add('ok'); ch.querySelector('.pays').textContent = Od.nomPays(v.cc);
         fermerSuggestions();
         // passe au champ suivant vide
@@ -388,9 +390,7 @@
 
   /* ---------- Écrans « bientôt » ---------- */
   const BIENTOT = {
-    notes: ['notes', 'Notes et souvenirs', 'Tes notes par pays, ville ou voyage, avec le lien vers tes albums Google Photos. Elles arrivent à l’étape 2.'],
-    coffre: ['coffre', 'Coffre-fort', 'Passeports, assurances, permis : chiffrés sur ton téléphone, avec alertes d’expiration. Il arrive à l’étape 3.'],
-    liens: ['liens', 'Liens utiles', 'Vols, logements, trains, traduction en direct… et tes propres liens. Ils arrivent à l’étape 2.']
+    coffre: ['coffre', 'Coffre-fort', 'Passeports, assurances, permis : chiffrés sur ton téléphone, avec alertes d’expiration. Il arrive à l’étape 3.']
   };
   document.querySelectorAll('[data-bientot]').forEach(z => { const [i, t, p] = BIENTOT[z.dataset.bientot]; z.innerHTML = `${ico(i)}<h3>${t}</h3><p>${p}</p>`; });
 
@@ -407,6 +407,9 @@
   if (Cap && Cap.isNativePlatform && Cap.isNativePlatform() && Cap.Plugins && Cap.Plugins.App) {
     Cap.Plugins.App.addListener('backButton', () => { if (!retour()) Cap.Plugins.App.exitApp(); });
   }
+
+  /* ---------- API pour les autres modules ---------- */
+  Od.ui = { ouvrir, fermer, toast, aller, detailVoyage, fichePays, ficheVille, suggerer, fermerSuggestions, champVille, voyages: () => voyages, ouverte };
 
   /* ---------- Démarrage ---------- */
   async function demarrer() {
