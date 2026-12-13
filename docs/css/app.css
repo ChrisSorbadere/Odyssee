@@ -308,3 +308,12 @@ button.dep{width:100%;text-align:left;justify-content:space-between}
 .dep-t{display:flex;flex-direction:column;min-width:0}
 .dep-t small{font-size:var(--t-1);color:var(--c-texte-2)}
 .statut svg.i{width:16px;height:16px}
+
+/* Avant de partir */
+.av-ligne{border-bottom:1px solid var(--c-bordure);padding:4px 0 8px}
+.av-ligne .case.grande{align-items:flex-start;min-height:40px;padding-top:8px}
+.av-ligne .case.grande input{margin-top:2px;flex:none}
+.av-ligne.tard .case span{color:var(--c-alerte)}
+.av-actions{display:flex;flex-wrap:wrap;gap:6px;margin-left:30px}
+.mini-lien{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:0 10px;border-radius:16px;border:1px solid var(--c-bordure);font-size:var(--t-1);color:var(--c-accent);text-decoration:none}
+.mini-lien svg.i{width:14px;height:14px}

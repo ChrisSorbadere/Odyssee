@@ -254,6 +254,29 @@ with sync_playwright() as p:
     pg.click('#f-fermer'); pg.click('[data-onglet=carte]'); pg.wait_for_timeout(400)
     ok('2/15' in pg.inner_text('#info-carte'), 'carte : prochain départ avec valise 2/15')
 
+    # --- Avant de partir et fiche pays ---
+    pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
+    pg.click('#liste-voyages >> text=Athènes'); pg.wait_for_timeout(500)
+    sec = pg.inner_text('#f-corps')
+    ok('0/15' in sec and 'avant de partir' in sec.lower(), 'avant de partir : 15 préparatifs pour la Grèce en avion')
+    pg.click('[data-avant]'); pg.wait_for_timeout(400)
+    ok('Visa' not in pg.inner_text('#f-corps') and 'européenne' in pg.inner_text('#f-corps'), 'Grèce (UE) : pas de visa, carte européenne proposée')
+    pg.check('[data-av-coche=a1]'); pg.fill('#av-form input', 'Faire garder le chat'); pg.click('#av-quand [data-j="7"]'); pg.press('#av-form input', 'Enter'); pg.wait_for_timeout(400)
+    ok('Faire garder le chat' in pg.inner_text('#f-corps'), 'préparatif perso ajouté')
+    pg.screenshot(path=f'{OUT}/29-avant.png')
+    pg.click('[data-av-pays=GR]'); pg.wait_for_timeout(500)
+    fp = pg.inner_text('#f-corps')
+    ok('Athènes' in fp and 'à droite' in fp and '112' in fp and 'par rapport à Saragosse' in fp, 'fiche Grèce : capitale, conduite, 112, décalage horaire')
+    pg.screenshot(path=f'{OUT}/30-fiche-pays.png')
+    pg.evaluate("Od.ui.fichePays('MA')"); pg.wait_for_timeout(400)
+    fm = pg.inner_text('#f-corps')
+    ok('Rabat' in fm and 'MAD' in fm and 'assurance voyage indispensable' in fm, 'fiche Maroc : Rabat, dirham, pas de carte européenne')
+    pg.evaluate("Od.ui.fichePays('GB')"); pg.wait_for_timeout(400)
+    ok('à gauche' in pg.inner_text('#f-corps'), 'fiche Royaume-Uni : conduite à gauche')
+    pg.click('#f-fermer'); pg.click('#liste-voyages >> text=Athènes'); pg.wait_for_timeout(400)
+    ok('1/16' in pg.inner_text('#f-corps'), 'avant de partir : 1/16 après une case cochée et un ajout')
+    pg.click('#f-fermer'); pg.wait_for_timeout(300)
+
     # --- Réservations et budget ---
     pg.route('https://api.frankfurter.dev/**', lambda r: r.fulfill(status=200, content_type='application/json', body='{"base":"EUR","date":"2026-12-11","rates":{"USD":1.1,"GBP":0.85}}', headers={'access-control-allow-origin': '*'}))
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
@@ -334,10 +357,10 @@ with sync_playwright() as p:
     # --- Mise à jour ---
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
-    ok('dernière version (0.4.0)' in pg.inner_text('#toast'), f"web : déjà à jour → {pg.inner_text('#toast')}")
-    pg.route('**/version.json*', lambda r: r.fulfill(status=200, content_type='application/json', body='{"version":"0.5.0","natif":7}', headers={'access-control-allow-origin': '*'}))
+    ok('dernière version (0.5.0)' in pg.inner_text('#toast'), f"web : déjà à jour → {pg.inner_text('#toast')}")
+    pg.route('**/version.json*', lambda r: r.fulfill(status=200, content_type='application/json', body='{"version":"0.6.0","natif":7}', headers={'access-control-allow-origin': '*'}))
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
-    ok('0.5.0' in pg.inner_text('#f-corps'), 'web : nouvelle version proposée')
+    ok('0.6.0' in pg.inner_text('#f-corps'), 'web : nouvelle version proposée')
     pg.click('#mj-plus-tard'); pg.wait_for_timeout(300)
     # APK simulé : build 7 → mise à jour en direct du paquet web
     pg.evaluate("""() => {
@@ -353,7 +376,7 @@ with sync_playwright() as p:
     pg.screenshot(path=f'{OUT}/19-maj.png')
     pg.click('#mj-ok'); pg.wait_for_timeout(1200)
     lu = pg.evaluate('window.__lu')
-    ok(lu and lu[0][0] == 'dl' and lu[0][1].endswith('/releases/download/web-v0.5.0/odyssee-web-0.5.0.zip') and ['next', '0.5.0'] in lu and ['reload'] in lu, f'APK : paquet téléchargé puis appliqué {lu}')
+    ok(lu and lu[0][0] == 'dl' and lu[0][1].endswith('/releases/download/web-v0.6.0/odyssee-web-0.6.0.zip') and ['next', '0.6.0'] in lu and ['reload'] in lu, f'APK : paquet téléchargé puis appliqué {lu}')
     # APK ancien (build 6 < natif 7) → nouvel APK à installer
     rel = json.dumps({"tag_name": "v0.2.5-b7", "assets": [{"name": "Odyssee-0.2.5-b7.apk", "size": 6900000, "browser_download_url": "https://github.com/ChrisSorbadere/Odyssee/releases/download/v0.2.5-b7/Odyssee-0.2.5-b7.apk"}]})
     pg.route('https://api.github.com/**', lambda r: r.fulfill(status=200, content_type='application/json', body=rel, headers={'access-control-allow-origin': '*'}))
