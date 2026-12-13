@@ -250,6 +250,9 @@ with sync_playwright() as p:
     pg.locator('.valise input[type=checkbox]').nth(0).check(); pg.locator('.valise input[type=checkbox]').nth(1).check()
     pg.fill('.va-ajout input', 'Guide de voyage'); pg.press('.va-ajout input', 'Enter'); pg.wait_for_timeout(300)
     ok('2/15' in pg.inner_text('#f-corps'), 'valise : 2/15 après cases cochées et ajout')
+    ok(pg.locator('[data-va=base]').count() == 1, 'valise : « + base » proposé seulement pour l’élément ajouté')
+    pg.click('[data-va=base]'); pg.wait_for_timeout(400)
+    ok(pg.locator('[data-va=base]').count() == 0 and pg.evaluate("Od.Valise.modele().includes('Guide de voyage')"), 'valise : « Guide de voyage » ajouté à la liste de base')
     pg.screenshot(path=f'{OUT}/25-valise.png')
     pg.click('#f-fermer'); pg.click('[data-onglet=carte]'); pg.wait_for_timeout(400)
     ok('2/15' in pg.inner_text('#info-carte'), 'carte : prochain départ avec valise 2/15')
@@ -374,7 +377,7 @@ with sync_playwright() as p:
     # --- Mise à jour ---
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
-    ok('dernière version (0.5.1)' in pg.inner_text('#toast'), f"web : déjà à jour → {pg.inner_text('#toast')}")
+    ok('dernière version (0.5.2)' in pg.inner_text('#toast'), f"web : déjà à jour → {pg.inner_text('#toast')}")
     pg.route('**/version.json*', lambda r: r.fulfill(status=200, content_type='application/json', body='{"version":"0.6.0","natif":7}', headers={'access-control-allow-origin': '*'}))
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
     ok('0.6.0' in pg.inner_text('#f-corps'), 'web : nouvelle version proposée')

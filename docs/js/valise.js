@@ -16,6 +16,7 @@
   V.majModele = async l => { modele = l.filter(Boolean); await Od.ecrire('valise-modele', modele); };
   V.defaut = () => DEFAUT.slice();
 
+  const dansModele = t => modele.some(m => Od.norm(m) === Od.norm(t));
   const trouver = id => ui.voyages().find(v => v.id === id);
   const enregistrer = () => ui.sauverVoyages();
 
@@ -27,7 +28,8 @@
     }
     const n = l.filter(x => x.ok).length;
     return `<div class="section-titre">Valise · <span class="num">${n}/${l.length}</span></div>
-      <div class="valise" data-v="${v.id}">${l.map((x, i) => `<div class="va-ligne"><label class="case grande"><input type="checkbox" data-va="coche" data-i="${i}" ${x.ok ? 'checked' : ''}><span class="${x.ok ? 'fait' : ''}">${esc(x.t)}</span></label><button class="mini" data-va="suppr" data-i="${i}" aria-label="Retirer">${ico('x')}</button></div>`).join('')}
+      <div class="valise" data-v="${v.id}">${l.map((x, i) => `<div class="va-ligne"><label class="case grande"><input type="checkbox" data-va="coche" data-i="${i}" ${x.ok ? 'checked' : ''}><span class="${x.ok ? 'fait' : ''}">${esc(x.t)}</span></label>${!dansModele(x.t) ? `<button class="mini-lien" data-va="base" data-i="${i}" aria-label="Ajouter aussi à la liste de base" title="Ajouter aussi à la liste de base">${ico('plus')}base</button>` : ''}<button class="mini" data-va="suppr" data-i="${i}" aria-label="Retirer">${ico('x')}</button></div>`).join('')}
+      ${l.some(x => !dansModele(x.t)) ? '<p class="ligne-info" style="margin-top:6px">« + base » : garder aussi cet élément pour les prochains voyages.</p>' : ''}
       <form class="va-ajout" data-va-form="${v.id}"><input type="text" class="saisie" placeholder="Ajouter un élément" maxlength="80" aria-label="Ajouter un élément"><button class="mini" type="submit" aria-label="Ajouter">${ico('plus')}</button></form>
       <button class="lien-ajout" data-va="raz" data-v="${v.id}">Tout décocher</button></div>`;
   };
@@ -43,6 +45,7 @@
     if (a === 'creer') v.valise = modele.map(t => ({ t, ok: false }));
     else if (a === 'suppr') v.valise.splice(+b.dataset.i, 1);
     else if (a === 'raz') v.valise.forEach(x => { x.ok = false; });
+    else if (a === 'base') { const t = v.valise[+b.dataset.i].t; V.majModele([...modele, t]); ui.toast(`« ${t} » ajouté à la liste de base`); }
     enregistrer(); rafraichir(id);
   });
   $('#f-corps').addEventListener('change', e => {
