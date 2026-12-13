@@ -1,7 +1,7 @@
 /* Odyssée — données : stockage, villes, pays, calculs */
 'use strict';
 const Od = window.Od = {};
-Od.VERSION = '0.2.8';
+Od.VERSION = '0.3.0';
 
 /* ---------- Utilitaires ---------- */
 Od.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -120,6 +120,13 @@ const P = {
   externe: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
   fleche_haut: '<path d="m18 15-6-6-6 6"/>', fleche_bas: '<path d="m6 9 6 6 6-6"/>',
   calendrier: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  roue: '<path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  empreinte: '<path d="M12 10a2 2 0 0 0-2 2c0 1 0 3.5-.6 5.5M14 13.1c0 2.4 0 6.4-1 8.9M17.3 21.5c.1-.6.4-2.3.5-3M2 12a10 10 0 0 1 18-6M2 16h.01M21.8 16c.2-2 .1-5.4 0-6M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .3-2M8.7 22c.2-.7.4-1.4.5-2.1M9 6.8a6 6 0 0 1 9 5.2v2"/>',
+  copier: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  alerte: '<path d="m21.7 18-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3Z"/><path d="M12 9v4M12 17h.01"/>',
+  valise: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M8 7v13M16 7v13"/>',
+  document: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
+  ouvert: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 7.8-1.3"/>',
   etoile: '<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>'
 };
 Od.ico = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ''}</svg>`;
@@ -166,6 +173,27 @@ Od.ecrire = async (cle, val) => {
   } catch {
     try { localStorage.setItem('od_' + cle, JSON.stringify(val)); } catch (e) { console.warn('stockage impossible', e); }
   }
+};
+Od.supprimer = async cle => {
+  try { const b = await db(); await new Promise((ok, ko) => { const t = b.transaction(MAGASIN, 'readwrite'); t.objectStore(MAGASIN).delete(cle); t.oncomplete = ok; t.onerror = () => ko(t.error); }); } catch {}
+};
+/** Toutes les entrées [clé, valeur] (sauvegarde) */
+Od.lireTout = async () => {
+  const b = await db();
+  return new Promise((ok, ko) => {
+    const res = [], r = b.transaction(MAGASIN).objectStore(MAGASIN).openCursor();
+    r.onsuccess = () => { const c = r.result; if (c) { res.push([c.key, c.value]); c.continue(); } else ok(res); };
+    r.onerror = () => ko(r.error);
+  });
+};
+/** Remplace tout le contenu (restauration) */
+Od.remplacerTout = async entrees => {
+  const b = await db();
+  await new Promise((ok, ko) => {
+    const t = b.transaction(MAGASIN, 'readwrite'), s = t.objectStore(MAGASIN);
+    s.clear(); for (const [k, v] of entrees) s.put(v, k);
+    t.oncomplete = ok; t.onerror = () => ko(t.error);
+  });
 };
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 

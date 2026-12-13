@@ -1,0 +1,176 @@
+/* Odyssée — réglages et sauvegarde chiffrée */
+'use strict';
+(() => {
+  const { esc, ico } = Od;
+  const $ = s => document.querySelector(s);
+  const ui = Od.ui;
+  const R = Od.Reglages = {};
+  const K = () => Od.crypto;
+
+  /* ---------- Sauvegarde : tout le contenu de l'appli, chiffré avec un mot de passe ---------- */
+  // les octets (photos et coffre déjà chiffrés) sont convertis en base64 pour le JSON
+  const versJson = v => JSON.stringify(v, (k, x) => (x instanceof Uint8Array ? { __u8: K().b64(x) } : x));
+  const depuisJson = t => JSON.parse(t, (k, x) => (x && typeof x === 'object' && typeof x.__u8 === 'string' ? K().deB64(x.__u8) : x));
+
+  async function fabriquer(mdp) {
+    const entrees = await Od.lireTout();
+    const sel = K().alea(16), cle = await K().cle(mdp, sel);
+    const b = await K().chiffrer(cle, new TextEncoder().encode(versJson({ version: Od.VERSION, date: new Date().toISOString(), entrees })));
+    return JSON.stringify({ format: 'odyssee-sauvegarde', v: 1, iter: 310000, sel: K().b64(sel), iv: K().b64(b.iv), donnees: K().b64(b.ct) });
+  }
+  async function lire(texte, mdp) {
+    let o; try { o = JSON.parse(texte); } catch { throw new Error('Ce fichier n’est pas une sauvegarde Odyssée.'); }
+    if (!o || o.format !== 'odyssee-sauvegarde') throw new Error('Ce fichier n’est pas une sauvegarde Odyssée.');
+    const cle = await K().cle(mdp, K().deB64(o.sel), o.iter || 310000);
+    let clair; try { clair = await K().dechiffrer(cle, { iv: K().deB64(o.iv), ct: K().deB64(o.donnees) }); } catch { throw new Error('Mot de passe incorrect.'); }
+    const c = depuisJson(new TextDecoder().decode(clair));
+    if (!c || !Array.isArray(c.entrees)) throw new Error('Sauvegarde abîmée.');
+    return c;
+  }
+  async function livrer(nom, texte) {
+    if (Od.natif()) {
+      const FS = Od.plugin('Filesystem'), SH = Od.plugin('Share');
+      const r = await FS.writeFile({ path: nom, data: texte, directory: 'CACHE', encoding: 'utf8' });
+      await SH.share({ title: 'Sauvegarde Odyssée', text: 'Sauvegarde chiffrée d’Odyssée', files: [r.uri], dialogTitle: 'Enregistrer la sauvegarde' });
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([texte], { type: 'application/json' })); a.download = nom;
+    document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+
+  function exporter() {
+    ui.ouvrir({
+      titre: 'Exporter une sauvegarde',
+      corps: `<p class="ligne-info">Tout est enregistré dans un seul fichier chiffré : voyages, notes, liens, valises, et le coffre (qui reste protégé par son propre mot de passe). Range-le en lieu sûr : Google Drive, e-mail à toi-même…</p>
+        <label class="champ"><span>Mot de passe de la sauvegarde</span><input type="password" class="saisie" id="sv-1" autocomplete="new-password"></label>
+        <label class="champ"><span>Confirmation</span><input type="password" class="saisie" id="sv-2" autocomplete="new-password"></label>
+        <p class="ligne-info">Il sera demandé pour restaurer. Il peut être le même que celui du coffre.</p><div class="erreur" id="sv-err" role="alert"></div>`,
+      pied: `<button class="bouton ligne" id="sv-non">Annuler</button><button class="bouton plein" id="sv-ok">Exporter</button>`
+    });
+    $('#sv-non').onclick = R.ouvrir;
+    $('#sv-ok').onclick = async () => {
+      const a = $('#sv-1').value, err = t => ($('#sv-err').textContent = t);
+      if (a.length < 6) return err('Au moins 6 caractères.');
+      if (a !== $('#sv-2').value) return err('Les deux mots de passe sont différents.');
+      const b = $('#sv-ok'); b.disabled = true; b.textContent = 'Préparation…';
+      try {
+        const txt = await fabriquer(a);
+        const j = new Date().toISOString().slice(0, 10);
+        await livrer(`odyssee-sauvegarde-${j}.json`, txt);
+        await Od.ecrire('derniere-sauvegarde', Date.now());
+        ui.fermer(); ui.toast('Sauvegarde prête');
+      } catch (e) { b.disabled = false; b.textContent = 'Exporter'; err('Échec : ' + (e.message || e)); }
+    };
+  }
+  function restaurer() {
+    ui.ouvrir({
+      titre: 'Restaurer une sauvegarde',
+      corps: `<p class="ligne-info"><b>Attention</b> : le contenu actuel de l’appli sera remplacé par celui de la sauvegarde.</p>
+        <label class="bouton ligne" style="width:100%">${ico('document')}<span id="rs-nom">Choisir le fichier</span><input type="file" id="rs-fic" accept=".json,application/json,*/*" hidden></label>
+        <label class="champ" style="margin-top:14px"><span>Mot de passe de la sauvegarde</span><input type="password" class="saisie" id="rs-mdp" autocomplete="off"></label>
+        <div class="erreur" id="rs-err" role="alert"></div>`,
+      pied: `<button class="bouton ligne" id="rs-non">Annuler</button><button class="bouton danger" id="rs-ok">Restaurer</button>`
+    });
+    let texte = '';
+    $('#rs-fic').onchange = async e => { const f = e.target.files[0]; if (!f) return; texte = await f.text(); $('#rs-nom').textContent = f.name; };
+    $('#rs-non').onclick = R.ouvrir;
+    $('#rs-ok').onclick = async () => {
+      const err = t => ($('#rs-err').textContent = t);
+      if (!texte) return err('Choisis d’abord le fichier de sauvegarde.');
+      const b = $('#rs-ok'); b.disabled = true; b.textContent = 'Vérification…';
+      try {
+        const c = await lire(texte, $('#rs-mdp').value);
+        const n = (c.entrees.find(([k]) => k === 'voyages') || [, []])[1].length;
+        b.textContent = 'Restauration…';
+        await Od.remplacerTout(c.entrees);
+        ui.toast(`Sauvegarde du ${new Date(c.date).toLocaleDateString('fr-FR')} restaurée (${n} voyages)`);
+        setTimeout(() => location.reload(), 900);
+      } catch (e) { b.disabled = false; b.textContent = 'Restaurer'; err(e.message || String(e)); }
+    };
+  }
+
+  /* ---------- Modèle de valise ---------- */
+  function modeleValise() {
+    const l = Od.Valise.modele();
+    const rendre = () => {
+      $('#f-corps').innerHTML = `<p class="ligne-info">Cette liste est copiée dans chaque voyage prévu quand tu touches « Préparer la valise ».</p>
+        ${l.map((t, i) => `<div class="va-ligne"><span style="flex:1">${esc(t)}</span><button class="mini" data-mv="${i}" aria-label="Retirer">${ico('x')}</button></div>`).join('')}
+        <form class="va-ajout" id="mv-form"><input type="text" class="saisie" placeholder="Ajouter un élément" maxlength="80"><button class="mini" type="submit" aria-label="Ajouter">${ico('plus')}</button></form>
+        <button class="lien-ajout" id="mv-defaut">Revenir à la liste d’origine</button>`;
+      $('#f-corps').querySelectorAll('[data-mv]').forEach(b => { b.onclick = () => { l.splice(+b.dataset.mv, 1); rendre(); }; });
+      $('#mv-form').onsubmit = e => { e.preventDefault(); const t = e.target.querySelector('input').value.trim(); if (t) { l.push(t); rendre(); $('#mv-form input').focus(); } };
+      $('#mv-defaut').onclick = () => { l.splice(0, l.length, ...Od.Valise.defaut()); rendre(); };
+    };
+    ui.ouvrir({ titre: 'Valise de base', corps: '', pleine: true, pied: `<button class="bouton ligne" id="mv-non">Annuler</button><button class="bouton plein" id="mv-ok">Enregistrer</button>` });
+    rendre();
+    $('#mv-non').onclick = R.ouvrir;
+    $('#mv-ok').onclick = async () => { await Od.Valise.majModele(l); ui.toast('Valise de base enregistrée'); R.ouvrir(); };
+  }
+
+  /* ---------- Coffre : mot de passe et empreinte ---------- */
+  function changerMdp() {
+    ui.ouvrir({
+      titre: 'Mot de passe du coffre',
+      corps: `<label class="champ"><span>Mot de passe actuel</span><input type="password" class="saisie" id="cm-0" autocomplete="current-password"></label>
+        <label class="champ"><span>Nouveau mot de passe</span><input type="password" class="saisie" id="cm-1" autocomplete="new-password"></label>
+        <label class="champ"><span>Confirmation</span><input type="password" class="saisie" id="cm-2" autocomplete="new-password"></label><div class="erreur" id="cm-err" role="alert"></div>`,
+      pied: `<button class="bouton ligne" id="cm-non">Annuler</button><button class="bouton plein" id="cm-ok">Changer</button>`
+    });
+    $('#cm-non').onclick = R.ouvrir;
+    $('#cm-ok').onclick = async () => {
+      const n = $('#cm-1').value, err = t => ($('#cm-err').textContent = t);
+      if (n.length < 8) return err('Au moins 8 caractères.');
+      if (n !== $('#cm-2').value) return err('Les deux nouveaux mots de passe sont différents.');
+      $('#cm-ok').disabled = true; $('#cm-ok').textContent = 'Rechiffrement…';
+      if (await Od.Coffre.changerMdp($('#cm-0').value, n)) { ui.toast('Mot de passe changé'); R.ouvrir(); }
+      else { $('#cm-ok').disabled = false; $('#cm-ok').textContent = 'Changer'; err('Mot de passe actuel incorrect.'); }
+    };
+  }
+  function activerEmpreinte() {
+    ui.ouvrir({
+      titre: 'Activer l’empreinte',
+      corps: `<label class="champ"><span>Mot de passe du coffre</span><input type="password" class="saisie" id="ae-mdp" autocomplete="current-password"></label><div class="erreur" id="ae-err" role="alert"></div>`,
+      pied: `<button class="bouton ligne" id="ae-non">Annuler</button><button class="bouton plein" id="ae-ok">Continuer</button>`
+    });
+    $('#ae-non').onclick = R.ouvrir;
+    $('#ae-ok').onclick = async () => {
+      const m = $('#ae-mdp').value;
+      if (!(await Od.Coffre.verifierMdp(m))) return ($('#ae-err').textContent = 'Mot de passe incorrect.');
+      try { await Od.Coffre.activerEmpreinte(m); ui.toast('Empreinte activée'); R.ouvrir(); }
+      catch (e) { $('#ae-err').textContent = 'Empreinte non activée : ' + (e.message || e); }
+    };
+  }
+
+  /* ---------- Feuille principale ---------- */
+  R.ouvrir = async () => {
+    const rc = Od.Coffre.reglages(), der = await Od.lire('derniere-sauvegarde', 0);
+    const peutEmpreinte = await Od.Coffre.empreintePossible();
+    const opt = (grp, val, txt, on) => `<button class="chip ${on ? 'on' : ''}" data-rg="${grp}" data-val="${val}">${txt}</button>`;
+    ui.ouvrir({
+      titre: 'Réglages et sauvegarde', pleine: true, corps: `
+        <div class="section-titre" style="margin-top:4px">Sauvegarde</div>
+        <p class="ligne-info">${der ? `Dernière sauvegarde : ${new Date(der).toLocaleDateString('fr-FR')}.` : 'Aucune sauvegarde pour l’instant.'} La désinstallation de l’appli efface toutes les données : garde une sauvegarde récente.</p>
+        <div class="col-boutons"><button class="bouton plein" id="rg-exp">${ico('document')}Exporter une sauvegarde chiffrée</button><button class="bouton ligne" id="rg-imp">Restaurer une sauvegarde</button></div>
+        <div class="section-titre">Coffre-fort</div>
+        <div class="champ"><span>Verrouillage automatique</span><div class="chips">${opt('verrou', 0, 'En quittant l’appli', +rc.verrou === 0)}${[1, 2, 5, 15].map(m => opt('verrou', m, m + ' min', +rc.verrou === m)).join('')}</div></div>
+        <div class="champ"><span>Prévenir avant expiration</span><div class="chips">${[3, 6, 9, 12].map(m => opt('alerte', m, m + ' mois', +rc.alerte === m)).join('')}</div></div>
+        ${Od.Coffre.existe() ? `<div class="col-boutons">${peutEmpreinte ? (rc.empreinte ? `<button class="bouton ligne" id="rg-emp-off">${ico('empreinte')}Désactiver l’empreinte</button>` : `<button class="bouton ligne" id="rg-emp-on">${ico('empreinte')}Ouvrir le coffre avec l’empreinte</button>`) : ''}
+          <button class="bouton ligne" id="rg-mdp">Changer le mot de passe du coffre</button></div>` : '<p class="ligne-info">Le coffre n’est pas encore créé (onglet Coffre).</p>'}
+        <div class="section-titre">Valise</div>
+        <button class="bouton ligne" id="rg-valise" style="width:100%">${ico('valise')}Modifier la valise de base</button>
+        <div class="pied">Odyssée v${Od.VERSION}<br>Cartes : Natural Earth · Villes : GeoNames (CC BY 4.0)<br>Polices Jost et Fraunces (OFL) · Icônes Lucide (ISC)</div>`
+    });
+    $('#rg-exp').onclick = exporter; $('#rg-imp').onclick = restaurer; $('#rg-valise').onclick = modeleValise;
+    if ($('#rg-mdp')) $('#rg-mdp').onclick = changerMdp;
+    if ($('#rg-emp-on')) $('#rg-emp-on').onclick = activerEmpreinte;
+    if ($('#rg-emp-off')) $('#rg-emp-off').onclick = async () => { await Od.Coffre.desactiverEmpreinte(); ui.toast('Empreinte désactivée'); R.ouvrir(); };
+    $('#f-corps').querySelectorAll('[data-rg]').forEach(b => {
+      b.onclick = async () => {
+        await Od.Coffre.majReglages({ [b.dataset.rg]: +b.dataset.val });
+        b.parentNode.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b));
+      };
+    });
+  };
+  R._tests = { fabriquer, lire };
+})();

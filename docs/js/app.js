@@ -26,7 +26,7 @@
   /* ---------- Navigation ---------- */
   const ONGLETS = [['carte', 'Carte'], ['voyages', 'Voyages'], ['notes', 'Notes'], ['coffre', 'Coffre'], ['liens', 'Liens']];
   function nav() {
-    $('#nav').innerHTML = ONGLETS.map(([id, nom]) => `<button data-onglet="${id}" class="${id === onglet ? 'on' : ''}" aria-label="${nom}">${ico(id)}<span>${nom}</span></button>`).join('');
+    $('#nav').innerHTML = ONGLETS.map(([id, nom]) => { const b = Od.badge ? Od.badge(id) : 0; return `<button data-onglet="${id}" class="${id === onglet ? 'on' : ''}" aria-label="${nom}${b ? ` (${b} alerte${b > 1 ? 's' : ''})` : ''}">${ico(id)}${b ? `<i class="badge-nav">${b}</i>` : ''}<span>${nom}</span></button>`; }).join('');
   }
   function aller(id) {
     onglet = id;
@@ -36,6 +36,7 @@
     if (id === 'voyages') listeVoyages();
     if (id === 'notes' && Od.Notes) Od.Notes.liste();
     if (id === 'liens' && Od.Liens) Od.Liens.liste();
+    if (id === 'coffre' && Od.Coffre) Od.Coffre.afficher();
   }
   $('#nav').addEventListener('click', e => { const b = e.target.closest('[data-onglet]'); if (b) aller(b.dataset.onglet); });
 
@@ -46,6 +47,7 @@
   /* ---------- Feuille ---------- */
   let surFermeture = null;
   function ouvrir({ titre, corps, pied = '', pleine = false, fermeture = null }) {
+    delete $('#feuille').dataset.coffre;
     $('#f-titre').textContent = titre;
     $('#f-corps').innerHTML = corps;
     $('#f-corps').scrollTop = 0;
@@ -95,7 +97,7 @@
     const prochain = voyages.filter(v => v.statut === 'prevu' && Od.finPeriode(v.fin || v.debut) >= auj).sort((a, b) => a.debut.localeCompare(b.debut))[0];
     if (prochain) {
       const dest = prochain.etapes[prochain.etapes.length - 1].n === prochain.etapes[0].n && prochain.etapes.length > 2 ? prochain.etapes[1] : prochain.etapes[prochain.etapes.length - 1];
-      z.innerHTML = `<button class="carte-info" data-voyage="${prochain.id}"><div class="ic">${ico(prochain.trajets[0]?.mode || 'avion')}</div><div><div class="k">Prochain départ</div><div class="v">${esc(prochain.titre || dest.n)}</div><div class="d">${esc(Od.date(prochain.debut))} · ${esc(Od.dans(prochain.debut))}</div></div></button>`;
+      z.innerHTML = `<button class="carte-info" data-voyage="${prochain.id}"><div class="ic">${ico(prochain.trajets[0]?.mode || 'avion')}</div><div><div class="k">Prochain départ</div><div class="v">${esc(prochain.titre || dest.n)}</div><div class="d">${prochain.debut ? `${esc(Od.date(prochain.debut))} · ${esc(Od.dans(prochain.debut))}` : 'dates à préciser'}</div></div>${prochain.valise && prochain.valise.length ? `<div class="r">${ico('valise')}<br><span class="num">${prochain.valise.filter(x => x.ok).length}/${prochain.valise.length}</span></div>` : ''}</button>`;
       return;
     }
     const dernier = voyages.filter(v => v.statut === 'fait').sort((a, b) => b.debut.localeCompare(a.debut))[0];
@@ -109,6 +111,7 @@
       if (act === 'nouveau') editeur(null);
       else if (act === 'exemple') { voyages = [...voyages, ...Od.exemple()]; sauver(); tout(); Od.Carte.recentrer(); toast('Exemple ajouté — à effacer depuis Voyages'); }
       else if (act === 'maj') Od.Maj && Od.Maj.verifier(a);
+      else if (act === 'reglages') Od.Reglages && Od.Reglages.ouvrir();
       else if (act === 'effacer-exemple') { voyages = voyages.filter(v => !v.demo); sauver(); tout(); toast('Exemple effacé'); }
       return;
     }
@@ -179,7 +182,7 @@
     if (!voyages.length) {
       z.innerHTML = `<div class="bientot" style="padding-top:60px">${ico('voyages')}<h3>Aucun voyage</h3><p>Ajoute ton premier voyage, ou regarde un exemple pour découvrir l'appli.</p>
         <div class="vide-actions"><button class="bouton plein" data-act="nouveau">${ico('plus')}Ajouter</button><button class="bouton ligne" data-act="exemple">Voir un exemple</button></div></div>
-        <div class="pied"><button class="bouton ligne" data-act="maj" style="margin-bottom:14px">${ico('etoile')}Rechercher une mise à jour</button><br>Odyssée v${Od.VERSION}</div>`;
+        <div class="pied"><button class="bouton ligne" data-act="reglages" style="margin-bottom:10px">${ico('roue')}Réglages et sauvegarde</button><br><button class="bouton ligne" data-act="maj" style="margin-bottom:14px">${ico('etoile')}Rechercher une mise à jour</button><br>Odyssée v${Od.VERSION}</div>`;
       return;
     }
     const maxKm = Math.max(1, ...Object.values(b.kmMode));
@@ -198,7 +201,7 @@
       ${barres ? `<div class="barres">${barres}</div>` : ''}
       ${avenir.length ? `<div class="section-titre">À venir</div>${avenir.map(ligneVoyage).join('')}` : ''}
       ${Object.keys(parAn).sort().reverse().map(a => `<div class="section-titre">${esc(a)}</div>${parAn[a].map(ligneVoyage).join('')}`).join('')}
-      <div class="pied"><button class="bouton ligne" data-act="maj" style="margin-bottom:14px">${ico('etoile')}Rechercher une mise à jour</button><br>Odyssée v${Od.VERSION}<br>Cartes : Natural Earth · Villes : GeoNames (CC BY 4.0)<br>Polices Jost et Fraunces (OFL) · Icônes Lucide (ISC)</div>`;
+      <div class="pied"><button class="bouton ligne" data-act="reglages" style="margin-bottom:10px">${ico('roue')}Réglages et sauvegarde</button><br><button class="bouton ligne" data-act="maj" style="margin-bottom:14px">${ico('etoile')}Rechercher une mise à jour</button><br>Odyssée v${Od.VERSION}<br>Cartes : Natural Earth · Villes : GeoNames (CC BY 4.0)<br>Polices Jost et Fraunces (OFL) · Icônes Lucide (ISC)</div>`;
   }
   $('#b-nouveau').innerHTML = ico('plus') + 'Nouveau';
   $('#b-nouveau').onclick = () => editeur(null);
@@ -223,7 +226,7 @@
     ouvrir({
       titre: v.titre,
       corps: `<div class="statut"><i style="background:${coul}"></i>${v.statut === 'prevu' ? 'Prévu' : 'Réalisé'}${v.demo ? ' · exemple' : ''}</div>
-        <div class="ligne-info">${esc(Od.periode(v))} · <span class="num">${Od.nombre(Od.kmVoyage(v))} km</span></div>${itineraire(v)}${Od.Notes ? Od.Notes.section({ type: 'voyage', voyageId: v.id }) : ''}`,
+        <div class="ligne-info">${esc(Od.periode(v))} · <span class="num">${Od.nombre(Od.kmVoyage(v))} km</span></div>${itineraire(v)}${Od.Valise ? Od.Valise.section(v) : ''}${Od.Notes ? Od.Notes.section({ type: 'voyage', voyageId: v.id }) : ''}`,
       pied: `<button class="bouton ligne" id="d-voir">${ico('oeil')}Carte</button><button class="bouton ligne" id="d-modif">${ico('crayon')}Modifier</button><button class="bouton danger" id="d-suppr" aria-label="Supprimer">${ico('poubelle')}</button>`
     });
     $('#d-voir').onclick = () => { fermer(); aller('carte'); setTimeout(() => Od.Carte.cibler(v), 60); };
@@ -528,6 +531,7 @@
     const v = { id: edOrig ? edOrig.id : Od.id(), statut: ed.statut, debut: debut || '', fin: fin || debut || '', etapes, trajets };
     v.titre = (ed.titre || '').trim() || titreAuto(v);
     if (edOrig && edOrig.demo) v.demo = true;
+    if (edOrig && edOrig.valise) v.valise = edOrig.valise;
     voyages = edOrig ? voyages.map(x => (x.id === v.id ? v : x)) : [...voyages, v];
     const modif = !!edOrig;
     sauver(); ed = null; tout();
@@ -557,7 +561,7 @@
   }
 
   /* ---------- API pour les autres modules ---------- */
-  Od.ui = { blocDates, ouvrir, fermer, toast, aller, detailVoyage, fichePays, ficheVille, suggerer, fermerSuggestions, champVille, voyages: () => voyages, ouverte };
+  Od.ui = { sauverVoyages: () => { sauver(); tout(); }, nav, blocDates, ouvrir, fermer, toast, aller, detailVoyage, fichePays, ficheVille, suggerer, fermerSuggestions, champVille, voyages: () => voyages, ouverte };
 
   /* ---------- Démarrage ---------- */
   async function demarrer() {

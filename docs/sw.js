@@ -1,8 +1,8 @@
 /* Odyssée — service worker : tout est disponible hors ligne */
-const CACHE_VERSION = 'odyssee-v0.2.8-1';
+const CACHE_VERSION = 'odyssee-v0.3.0-1';
 const FICHIERS = [
   './', './index.html', './manifest.json', './css/app.css', './capacitor.js',
-  './js/donnees.js', './js/carte.js', './js/app.js', './js/notes.js', './js/liens.js', './js/maj.js',
+  './js/donnees.js', './js/carte.js', './js/app.js', './js/notes.js', './js/liens.js', './js/maj.js', './js/coffre.js', './js/valise.js', './js/reglages.js',
   './lib/d3-array.min.js', './lib/d3-geo.min.js', './lib/topojson-client.min.js',
   './data/pays-110m.json', './data/pays-50m.json', './data/noms-pays.json', './data/villes.txt',
   './fonts/jost-latin-400-normal.woff2', './fonts/jost-latin-500-normal.woff2', './fonts/jost-latin-600-normal.woff2', './fonts/fraunces-latin-400-normal.woff2',
