@@ -233,3 +233,14 @@ a.lien:active{background:var(--c-surface-2)}
 .pastille-esc.vis{background:#7fd6c2;border-color:#7fd6c2}
 .pt-etape{display:inline-block;width:9px;height:9px;border-radius:50%;background:#fff6dc;box-shadow:0 0 0 3px #fff6dc40;margin-right:8px;vertical-align:1px}
 .legende-pts{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:var(--t-2);color:var(--c-texte-2)}
+
+/* Propositions de villes : défilement, détails, villes du voyage */
+.suggestions{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.suggestions .g{display:flex;flex-direction:column;min-width:0;flex:1}
+.suggestions .g b{font-weight:500}
+.suggestions .g small{font-size:var(--t-1);color:var(--c-texte-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.suggestions .pays-s{color:var(--c-texte-2);font-size:var(--t-2);white-space:nowrap;text-align:right;max-width:42%;overflow:hidden;text-overflow:ellipsis}
+.suggestions .entete-sugg{padding:8px 12px 4px;font-size:var(--t-1);letter-spacing:1.5px;text-transform:uppercase;color:var(--c-accent)}
+.feuille.pleine .f-corps{padding-bottom:65vh}
+.ville-champ.a-revoir input{border-color:var(--c-erreur);box-shadow:0 0 0 3px #ff9b8f22}
+.ajouts-etape{display:flex;flex-wrap:wrap;gap:4px 18px;margin-left:28px}

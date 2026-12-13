@@ -78,6 +78,25 @@ const FR = {
   'Doha|QA': 'Doha', 'Sydney|AU': 'Sydney', 'Melbourne|AU': 'Melbourne', 'Wellington|NZ': 'Wellington'
 };
 const list = cities.filter(c => c.population >= 0).sort((a, b) => b.population - a.population);
+const nomFr = c => FR[`${c.name}|${c.country}`] || c.name;
+const norm = t => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[-'’.]/g, ' ').replace(/\s+/g, ' ').trim();
+// homonymes : pour les distinguer, on indique la grande ville la plus proche
+const compte = {};
+for (const c of list) { const k = norm(nomFr(c)); compte[k] = (compte[k] || 0) + 1; }
+const grandes = list.filter(c => c.population >= 150000).map(c => ({ n: nomFr(c), cc: c.country, lat: c.loc.coordinates[1], lon: c.loc.coordinates[0], id: c.cityId }));
+const rad = Math.PI / 180;
+const dist = (a1, o1, a2, o2) => { const x = (o2 - o1) * rad * Math.cos((a1 + a2) / 2 * rad), y = (a2 - a1) * rad; return Math.sqrt(x * x + y * y) * 6371; };
+function pres(c) {
+  const [lon, lat] = c.loc.coordinates;
+  if (c.population >= 150000) return '';
+  let best = null, dmin = 250;
+  for (const g of grandes) {
+    if (g.id === c.cityId || g.cc !== c.country || Math.abs(g.lat - lat) > 3) continue;
+    const d = dist(lat, lon, g.lat, g.lon);
+    if (d < dmin && norm(g.n) !== norm(nomFr(c))) { dmin = d; best = g; }
+  }
+  return best ? best.n : '';
+}
 const seen = new Set();
 const lines = [];
 for (const c of list) {
@@ -87,8 +106,9 @@ for (const c of list) {
   if (seen.has(dedup)) continue;
   seen.add(dedup);
   const fr = FR[key] && FR[key] !== c.name ? FR[key] : '';
-  // nom|nom français|pays|lat|lon
-  lines.push([c.name, fr, c.country, lat.toFixed(3), lon.toFixed(3)].join('|'));
+  const p = compte[norm(nomFr(c))] > 1 ? pres(c) : '';
+  // nom|nom français|pays|lat|lon|population|grande ville proche (homonymes seulement)
+  lines.push([c.name, fr, c.country, lat.toFixed(3), lon.toFixed(3), c.population || '', p].join('|'));
 }
 fs.writeFileSync(`${OUT}/villes.txt`, lines.join('\n'));
 console.log('villes', lines.length, (fs.statSync(`${OUT}/villes.txt`).size / 1024).toFixed(0) + ' Ko');

@@ -1,7 +1,7 @@
 /* Odyssée — données : stockage, villes, pays, calculs */
 'use strict';
 const Od = window.Od = {};
-Od.VERSION = '0.2.5';
+Od.VERSION = '0.2.6';
 
 /* ---------- Utilitaires ---------- */
 Od.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -178,12 +178,12 @@ Od.nomPays = cc => Od.nomsPays[cc] || cc;
 let villes = null, villesP = null;
 Od.chargerVilles = () => villesP || (villesP = fetch('./data/villes.txt').then(r => r.text()).then(t => {
   villes = t.split('\n').map(l => {
-    const [n, fr, cc, lat, lon] = l.split('|');
-    return { n, fr, cc, lat: +lat, lon: +lon, k1: Od.norm(n), k2: fr ? Od.norm(fr) : '' };
+    const [n, fr, cc, lat, lon, pop, pres] = l.split('|');
+    return { n, fr, cc, lat: +lat, lon: +lon, pop: +pop || 0, pres: pres || '', k1: Od.norm(n), k2: fr ? Od.norm(fr) : '' };
   });
   return villes;
 }));
-Od.chercherVilles = async (q, max = 8) => {
+Od.chercherVilles = async (q, max = 15) => {
   const s = Od.norm(q);
   if (s.length < 2) return [];
   await Od.chargerVilles();
@@ -195,8 +195,16 @@ Od.chercherVilles = async (q, max = 8) => {
   }
   // les noms français exacts d'abord, puis par population (ordre du fichier)
   debut.sort((x, y) => (y.k2 === s || y.k1 === s) - (x.k2 === s || x.k1 === s));
-  return [...debut, ...contient].slice(0, max).map(v => ({ n: v.fr || v.n, cc: v.cc, lat: v.lat, lon: v.lon }));
+  return [...debut, ...contient].slice(0, max).map(v => ({ n: v.fr || v.n, cc: v.cc, lat: v.lat, lon: v.lon, pop: v.pop, pres: v.pres }));
 };
+/** Ville dont le nom correspond exactement au texte tapé (la plus peuplée), sinon null */
+Od.villeExacte = async texte => {
+  const s = Od.norm(texte);
+  if (s.length < 2) return null;
+  const r = await Od.chercherVilles(texte, 40);
+  return r.find(v => Od.norm(v.n) === s) || null;
+};
+Od.habitants = p => !p ? '' : p >= 1e6 ? `${(p / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} M hab.` : `${Od.nombre(p >= 10000 ? Math.round(p / 1000) * 1000 : Math.round(p / 100) * 100)} hab.`;
 
 /* ---------- Calculs ---------- */
 const R = 6371;

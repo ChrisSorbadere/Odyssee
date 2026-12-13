@@ -322,6 +322,11 @@
     const ok = villeOk(val);
     return `<div class="ville-champ ${ok ? 'ok' : ''}" data-chemin="${chemin}"><input type="text" autocomplete="off" spellcheck="false" placeholder="${ph}" value="${esc(ok ? val.n : (val && val.texte) || '')}" aria-label="${ph}"><span class="pays">${ok ? esc(Od.nomPays(val.cc)) : ''}</span></div>`;
   }
+  function htmlAjouts() {
+    const n = ed.etapes.length;
+    const retour = villeOk(ed.etapes[0]) && villeOk(ed.etapes[n - 1]) && Od.cleVille(ed.etapes[n - 1]) !== Od.cleVille(ed.etapes[0]);
+    return `<button class="lien-ajout" data-ed="etape">${ico('plus')}Ajouter une étape</button>${retour ? `<button class="lien-ajout" data-ed="retour">${ico('voyages')}Retour à ${esc(ed.etapes[0].n)}</button>` : ''}`;
+  }
   function rendreEditeur() {
     const corps = $('#f-corps');
     const n = ed.etapes.length;
@@ -349,7 +354,7 @@
       ${blocDates('voyage', ed.dates.prec, [{ id: 'ed-debut', label: 'Départ', txt: ed.dates.debut }, { id: 'ed-fin', label: 'Retour', txt: ed.dates.fin }])}
       <div class="champ"><span>Itinéraire</span></div>
       ${it}
-      <button class="lien-ajout" data-ed="etape" style="margin-left:28px">${ico('plus')}Ajouter une étape</button>
+      <div class="ajouts-etape">${htmlAjouts()}</div>
       <div class="erreur" id="ed-erreur" role="alert"></div>`;
   }
   // saisie dans l'éditeur
@@ -380,34 +385,75 @@
     const p = ch.split(':');
     if (p[0] === 'e') ed.etapes[+p[1]] = val; else ed.trajets[+p[1]].escales[+p[2]].ville = val;
   }
-  async function suggerer(ch, q, choisir) {
-    const num = ++rechercheN;
+  /* Liste de propositions sous un champ ville : toujours entièrement visible (défilement interne) */
+  function boite(ch, items, { entete = '', vide = '' } = {}) {
     fermerSuggestions();
-    if (Od.norm(q).length < 2) return;
-    const res = await Od.chercherVilles(q);
-    if (num !== rechercheN) return;
     const box = document.createElement('div'); box.className = 'suggestions';
-    if (!res.length) box.innerHTML = '<div class="aucune">Aucune ville trouvée. Essaie le nom local ou une ville proche.</div>';
-    res.forEach(v => {
+    if (entete) { const h = document.createElement('div'); h.className = 'entete-sugg'; h.textContent = entete; box.append(h); }
+    if (!items.length && vide) { const d = document.createElement('div'); d.className = 'aucune'; d.textContent = vide; box.append(d); }
+    items.forEach(v => {
       const b = document.createElement('button'); b.type = 'button';
-      const n = document.createElement('b'); n.textContent = v.n; n.style.fontWeight = '500';
-      const s = document.createElement('span'); s.textContent = Od.nomPays(v.cc);
-      b.append(n, s);
+      const g = document.createElement('span'); g.className = 'g';
+      const n = document.createElement('b'); n.textContent = v.n;
+      const det = document.createElement('small');
+      det.textContent = [v.pres ? 'près de ' + v.pres : '', Od.habitants(v.pop)].filter(Boolean).join(' · ');
+      g.append(n); if (det.textContent) g.append(det);
+      const s = document.createElement('span'); s.className = 'pays-s'; s.textContent = Od.nomPays(v.cc);
+      b.append(g, s);
       b.addEventListener('pointerdown', ev => ev.preventDefault());
-      b.addEventListener('click', () => {
-        (choisir || (x => ecrireChemin(ch.dataset.chemin, x)))(v);
-        ch.querySelector('input').value = v.n; ch.classList.add('ok'); ch.querySelector('.pays').textContent = Od.nomPays(v.cc);
-        fermerSuggestions();
-        // passe au champ suivant vide
-        const suiv = [...document.querySelectorAll('#f-corps .ville-champ:not(.ok) input')][0];
-        if (suiv && !suiv.value) suiv.focus();
-      });
+      b.addEventListener('click', () => { choisirVille(ch, v); fermerSuggestions(); ch.querySelector('input').blur(); });
       box.append(b);
     });
     ch.append(box);
+    // hauteur limitée à l'espace visible au-dessus du clavier
+    const vv = window.visualViewport, bas = vv ? vv.height + vv.offsetTop : innerHeight;
+    box.style.maxHeight = Math.max(150, bas - ch.getBoundingClientRect().bottom - 12) + 'px';
+  }
+  function choisirVille(ch, v) {
+    (ch._choisir || (x => ecrireChemin(ch.dataset.chemin, x)))(v);
+    ch.querySelector('input').value = v.n; ch.classList.add('ok'); ch.classList.remove('a-revoir');
+    ch.querySelector('.pays').textContent = Od.nomPays(v.cc);
+    const aj = document.querySelector('#f-corps .ajouts-etape');
+    if (ed && aj) aj.innerHTML = htmlAjouts();
+  }
+  async function suggerer(ch, q, choisir) {
+    const num = ++rechercheN;
+    if (choisir) ch._choisir = choisir;
+    if (Od.norm(q).length < 2) { fermerSuggestions(); if (!q) rapides(ch); return; }
+    const res = await Od.chercherVilles(q);
+    if (num !== rechercheN) return;
+    boite(ch, res, { vide: 'Aucune ville trouvée. Essaie le nom local (ex. : Zaragoza) ou une ville proche.' });
+  }
+  /** Champ vide de l'éditeur de voyage : propose les villes déjà saisies dans ce voyage (retour, ville revisitée) */
+  function rapides(ch) {
+    if (!ed || !ch.dataset.chemin || ch.dataset.chemin === 'nv') return;
+    const vues = new Map();
+    ed.etapes.forEach(e => { if (villeOk(e)) vues.set(Od.cleVille(e), e); });
+    ed.trajets.forEach(t => t.escales.forEach(s => { if (villeOk(s.ville)) vues.set(Od.cleVille(s.ville), s.ville); }));
+    if (vues.size) boite(ch, [...vues.values()], { entete: 'Villes déjà dans ce voyage' });
   }
   function fermerSuggestions() { document.querySelectorAll('.suggestions').forEach(s => s.remove()); }
-  $('#f-corps').addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement?.closest?.('.ville-champ')) fermerSuggestions(); }, 150));
+  const corpsF = $('#f-corps');
+  corpsF.addEventListener('focusin', e => {
+    const ch = e.target.closest && e.target.closest('.ville-champ'); if (!ch) return;
+    // remonte le champ en haut de la feuille pour laisser la place aux propositions au-dessus du clavier
+    const monter = () => { const top = ch.getBoundingClientRect().top - corpsF.getBoundingClientRect().top + corpsF.scrollTop - 10; corpsF.scrollTo({ top, behavior: 'smooth' }); };
+    monter(); setTimeout(monter, 350);
+    if (!e.target.value) setTimeout(() => { if (document.activeElement === e.target && !e.target.value) rapides(ch); }, 380);
+  });
+  corpsF.addEventListener('focusout', e => {
+    const ch = e.target.closest && e.target.closest('.ville-champ');
+    setTimeout(() => { if (!document.activeElement?.closest?.('.ville-champ')) fermerSuggestions(); }, 150);
+    // nom tapé en entier sans toucher la liste : on prend la ville correspondante
+    if (ch && !ch.classList.contains('ok') && e.target.value.trim()) {
+      Od.villeExacte(e.target.value).then(v => {
+        if (!v || ch.classList.contains('ok') || !ch.isConnected) return;
+        choisirVille(ch, v);
+        const act = document.activeElement, ch2 = act && act.closest && act.closest('.ville-champ');
+        if (ch2 && !act.value) rapides(ch2); // met à jour la liste des villes du voyage
+      });
+    }
+  });
   $('#f-corps').addEventListener('click', e => {
     const b = e.target.closest('[data-ed]'); if (!b || !ed) return;
     const a = b.dataset.ed, i = +b.dataset.i;
@@ -420,6 +466,7 @@
       if (k >= 0 && k < es.length) [es[j], es[k]] = [es[k], es[j]];
     }
     else if (a === 'suppr-escale') ed.trajets[i].escales.splice(+b.dataset.j, 1);
+    else if (a === 'retour') { ed.etapes.push({ ...ed.etapes[0] }); ed.trajets.push({ mode: ed.trajets[0]?.mode || 'avion', escales: [] }); }
     else if (a === 'etape') { ed.etapes.push(null); ed.trajets.push({ mode: ed.trajets[ed.trajets.length - 1]?.mode || 'avion', escales: [] }); }
     else if (a === 'suppr-etape') { ed.etapes.splice(i, 1); ed.trajets.splice(Math.min(i, ed.trajets.length - 1), 1); }
     const y = $('#f-corps').scrollTop;
@@ -432,11 +479,38 @@
     if (!autres.length) return dep;
     return autres.length > 3 ? autres.slice(0, 3).join(', ') + '…' : autres.join(', ');
   }
-  function enregistrer() {
+  async function enregistrer() {
     const err = m => { $('#ed-erreur').textContent = m; $('#ed-erreur').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
-    if (!ed.etapes.every(villeOk)) return err('Choisis chaque ville dans la liste proposée (départ, étapes et arrivée).');
-    if (!ed.trajets.every(t => t.escales.every(s => villeOk(s.ville)))) return err('Choisis la ville de chaque escale dans la liste, ou retire l’escale.');
-    for (let i = 1; i < ed.etapes.length; i++) if (Od.cleVille(ed.etapes[i]) === Od.cleVille(ed.etapes[i - 1])) return err('Deux étapes qui se suivent ne peuvent pas être la même ville.');
+    document.querySelectorAll('#f-corps .a-revoir').forEach(x => x.classList.remove('a-revoir'));
+    const marquer = chemin => { const c = document.querySelector(`#f-corps [data-chemin="${chemin}"]`); if (c) { c.classList.add('a-revoir'); c.scrollIntoView({ block: 'center', behavior: 'smooth' }); } };
+    const nomEtape = i => (i === 0 ? 'Départ' : i === ed.etapes.length - 1 ? 'Arrivée' : `Étape ${i + 1}`);
+    // noms tapés en entier sans toucher la liste : on retrouve la ville
+    for (let i = 0; i < ed.etapes.length; i++) {
+      const e = ed.etapes[i];
+      if (!villeOk(e) && e && e.texte) { const v = await Od.villeExacte(e.texte); if (v) ed.etapes[i] = v; }
+    }
+    for (const t of ed.trajets) for (const s of t.escales) {
+      if (!villeOk(s.ville) && s.ville && s.ville.texte) { const v = await Od.villeExacte(s.ville.texte); if (v) s.ville = v; }
+    }
+    for (let i = 0; i < ed.etapes.length; i++) {
+      const e = ed.etapes[i];
+      if (!villeOk(e)) { rendreEditeur(); marquer('e:' + i); return err(e && e.texte ? `${nomEtape(i)} : « ${e.texte} » n’est pas reconnu. Choisis la ville dans la liste qui s’affiche quand tu tapes.` : `${nomEtape(i)} : indique la ville.`); }
+    }
+    for (let i = 0; i < ed.trajets.length; i++) for (let j = 0; j < ed.trajets[i].escales.length; j++) {
+      const s = ed.trajets[i].escales[j];
+      if (!villeOk(s.ville)) { rendreEditeur(); marquer(`s:${i}:${j}`); return err(s.ville && s.ville.texte ? `Escale : « ${s.ville.texte} » n’est pas reconnue. Choisis-la dans la liste, ou retire l’escale.` : 'Une escale n’a pas de ville : indique-la ou retire l’escale.'); }
+    }
+    for (let i = 1; i < ed.etapes.length; i++) {
+      if (Od.cleVille(ed.etapes[i]) === Od.cleVille(ed.etapes[i - 1])) { rendreEditeur(); marquer('e:' + i); return err(`${nomEtape(i - 1)} et ${nomEtape(i).toLowerCase()} sont la même ville (${ed.etapes[i].n}). Un aller-retour se note : départ → destination → retour au départ. Retire l’une des deux.`); }
+    }
+    for (let i = 0; i < ed.trajets.length; i++) {
+      const pts = [ed.etapes[i], ...ed.trajets[i].escales.map(s => s.ville), ed.etapes[i + 1]];
+      for (let j = 1; j < pts.length; j++) if (Od.cleVille(pts[j]) === Od.cleVille(pts[j - 1])) {
+        rendreEditeur(); marquer(`s:${i}:${Math.min(j - 1, ed.trajets[i].escales.length - 1)}`);
+        return err(`${pts[j].n} apparaît deux fois de suite (escale et étape). Retire l’escale en trop.`);
+      }
+    }
+    rendreEditeur();
     const P = ed.dates.prec, FMT = PH_DATE[P];
     const debut = Od.lireSaisieDate(ed.dates.debut, P), fin = Od.lireSaisieDate(ed.dates.fin, P);
     if (debut === '') return err('Indique au moins la date de départ. Pour un voyage ancien, choisis « Mois » ou « Année ».');
