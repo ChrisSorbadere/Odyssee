@@ -144,7 +144,10 @@
     const corps = () => `
       <div class="champ"><span>Année</span><div class="chips">${chip('annee', '', 'Toutes', !f.annee)}${annees.map(a => chip('annee', a, a, f.annee === a)).join('')}</div></div>
       <div class="champ"><span>Statut</span><div class="chips">${chip('statut', '', 'Tous', !f.statut)}${chip('statut', 'fait', 'Réalisés', f.statut === 'fait')}${chip('statut', 'prevu', 'Prévus', f.statut === 'prevu')}</div></div>
-      <div class="champ"><span>Transports</span><div class="chips">${Od.MODES.map(m => chip('mode', m, ico(m) + Od.NOM_MODE[m], f.modes.includes(m), `style="--chip:${Od.COUL_NUIT[m]}"`)).join('')}</div></div>`;
+      <div class="champ"><span>Transports</span><div class="chips">${Od.MODES.map(m => chip('mode', m, ico(m) + Od.NOM_MODE[m], f.modes.includes(m), `style="--chip:${Od.COUL_NUIT[m]}"`)).join('')}</div></div>
+      <div class="champ"><span>Légende</span><div class="legende-pts">
+        <span><i class="pt-etape"></i>Ville étape</span><span><i class="pastille-esc vis"></i>Escale visitée</span><span><i class="pastille-esc"></i>Escale non visitée</span>
+      </div></div>`;
     ouvrir({ titre: 'Filtrer la carte', corps: corps(), pied: `<button class="bouton ligne" data-f="raz">Tout afficher</button><button class="bouton plein" data-f="ok">Voir</button>` });
     const maj = () => { $('#f-corps').innerHTML = corps(); sauverReglages(); majCarte(); };
     filtreClic = e => {
@@ -209,7 +212,7 @@
       if (t) {
         const segs = Od.segmentsTrajet(v, i), es = t.escales || [];
         const ligneSeg = s => `<div class="m"><span style="color:${Od.COUL_NUIT[s.mode]}">${ico(s.mode)}</span>${Od.NOM_MODE[s.mode]} · <span class="num">${Od.nombre(Od.distance(s.de, s.a))} km</span></div>`;
-        h += `<div class="t">${segs.map((s, j) => ligneSeg(s) + (es[j] ? `<div class="esc">escale à ${esc(es[j].ville.n)}${es[j].duree ? ' (' + esc(es[j].duree) + ')' : ''}${es[j].compte ? ' · visitée' : ''}</div>` : '')).join('')}</div>`;
+        h += `<div class="t">${segs.map((s, j) => ligneSeg(s) + (es[j] ? `<div class="esc"><i class="pastille-esc ${es[j].compte ? 'vis' : ''}"></i>escale à ${esc(es[j].ville.n)}${es[j].duree ? ' (' + esc(es[j].duree) + ')' : ''} · ${es[j].compte ? 'visitée' : 'non visitée'}</div>` : '')).join('')}</div>`;
       }
     });
     return h + '</div>';

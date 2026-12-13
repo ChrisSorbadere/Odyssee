@@ -1,7 +1,7 @@
 /* Odyssée — données : stockage, villes, pays, calculs */
 'use strict';
 const Od = window.Od = {};
-Od.VERSION = '0.2.3';
+Od.VERSION = '0.2.4';
 
 /* ---------- Utilitaires ---------- */
 Od.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -122,6 +122,7 @@ Od.ico = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden
 Od.MODES = ['avion', 'train', 'voiture', 'bateau', 'bus', 'autre'];
 Od.NOM_MODE = { avion: 'Avion', train: 'Train', voiture: 'Voiture', bateau: 'Bateau', bus: 'Bus', autre: 'Autre' };
 Od.COUL_NUIT = { avion: '#f4c46b', train: '#7fd6c2', voiture: '#f08a7e', bateau: '#7fb2ff', bus: '#c9a3ff', autre: '#e6e9ff' };
+Od.COUL_ESCALE = { nuit: { etape: '#fff6dc', vis: '#7fd6c2', non: '#8f9bc9' }, atlas: { etape: '#f7f6ef', vis: '#3f9a87', non: '#8a9a96' } };
 Od.COUL_ATLAS = { avion: '#1f3b3a', train: '#c47a12', voiture: '#7a5c8c', bateau: '#2f6f9f', bus: '#a0522d', autre: '#5d6f6b' };
 
 /* ---------- Stockage (IndexedDB, repli localStorage) ---------- */

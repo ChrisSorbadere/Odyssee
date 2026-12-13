@@ -227,3 +227,9 @@ a.lien:active{background:var(--c-surface-2)}
 .ed-tete-escale{display:flex;align-items:center;gap:2px;margin-bottom:6px}
 .ed-tete-escale span{flex:1;font-size:var(--t-1);letter-spacing:1.5px;color:var(--c-accent);text-transform:uppercase}
 .iti .t .esc{padding:2px 0 2px 22px;color:var(--c-texte)}
+
+/* Escales visitées / non visitées */
+.pastille-esc{display:inline-block;width:9px;height:9px;border-radius:50%;border:1.5px solid #8f9bc9;margin-right:8px;vertical-align:1px}
+.pastille-esc.vis{background:#7fd6c2;border-color:#7fd6c2}
+.pt-etape{display:inline-block;width:9px;height:9px;border-radius:50%;background:#fff6dc;box-shadow:0 0 0 3px #fff6dc40;margin-right:8px;vertical-align:1px}
+.legende-pts{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:var(--t-2);color:var(--c-texte-2)}

@@ -13,7 +13,7 @@
   let atlasInit = false, kMin = 1;
   const ZMAX_G = 14, KMAX = 28;
   // données affichées
-  let D = { trajets: [], villes: [], escales: [], visites: new Set(), prevus: new Set(), fcV: null, fcP: null, fcN: null, cleFc: '' };
+  let D = { escVis: new Set(), trajets: [], villes: [], escales: [], visites: new Set(), prevus: new Set(), fcV: null, fcP: null, fcN: null, cleFc: '' };
   let villesVoyages = [];
 
   const projG = d3g.geoOrthographic().clipAngle(90).precision(0.35);
@@ -105,7 +105,12 @@
       ctx.fillStyle = 'rgba(255,246,220,0.25)'; ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 7); ctx.fill();
       ctx.fillStyle = '#fff6dc'; ctx.beginPath(); ctx.arc(x, y, 2.6, 0, 7); ctx.fill();
     }, (x, y) => {
-      ctx.strokeStyle = '#fff6dc'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, 2.4, 0, 7); ctx.stroke();
+      // escale non visitée : petit anneau gris-bleu
+      ctx.fillStyle = '#0c1433'; ctx.strokeStyle = Od.COUL_ESCALE.nuit.non; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, y, 3.2, 0, 7); ctx.fill(); ctx.stroke();
+    }, (x, y) => {
+      // escale visitée : point vert d'eau
+      ctx.fillStyle = Od.COUL_ESCALE.nuit.vis + '40'; ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 7); ctx.fill();
+      ctx.fillStyle = Od.COUL_ESCALE.nuit.vis; ctx.beginPath(); ctx.arc(x, y, 2.8, 0, 7); ctx.fill();
     }, '500 11px Jost, sans-serif', '#e4e9ff', 'rgba(7,11,31,0.85)', false);
   }
 
@@ -130,14 +135,16 @@
       ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4);
       ctx.fillStyle = '#f7f6ef'; ctx.strokeStyle = '#1f3b3a'; ctx.lineWidth = 1.4; ctx.fillRect(-3, -3, 6, 6); ctx.strokeRect(-3, -3, 6, 6); ctx.restore();
     }, (x, y) => {
-      ctx.strokeStyle = '#1f3b3a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 2.2, 0, 7); ctx.stroke();
+      ctx.fillStyle = '#f7f6ef'; ctx.strokeStyle = Od.COUL_ESCALE.atlas.non; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, 2.6, 0, 7); ctx.fill(); ctx.stroke();
+    }, (x, y) => {
+      ctx.fillStyle = Od.COUL_ESCALE.atlas.vis; ctx.strokeStyle = '#1f3b3a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 3.3, 0, 7); ctx.fill(); ctx.stroke();
     }, '600 9px Jost, sans-serif', '#1f3b3a', 'rgba(247,246,239,0.85)', true);
     rose(W - 34, 40); echelle();
   }
 
   function remplir(p, fc, coul) { if (!fc || !fc.features.length) return; ctx.fillStyle = coul; ctx.beginPath(); p(fc); ctx.fill(); }
 
-  function villesEtEtiquettes(visible, pointEtape, pointEscale, police, coulTexte, coulHalo, majuscules) {
+  function villesEtEtiquettes(visible, pointEtape, pointEscale, pointEscaleVis, police, coulTexte, coulHalo, majuscules) {
     const P = proj(), boites = [];
     for (const e of D.escales) { if (!visible(e)) continue; const [x, y] = P([e.lon, e.lat]); pointEscale(x, y); }
     const pts = [];
@@ -145,7 +152,7 @@
       if (!visible(v)) continue;
       const [x, y] = P([v.lon, v.lat]);
       if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
-      pointEtape(x, y); pts.push({ v, x, y });
+      (D.escVis.has(Od.cleVille(v)) ? pointEscaleVis : pointEtape)(x, y); pts.push({ v, x, y });
     }
     ctx.font = police; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     const zoomEtiq = vue === 'globe' ? z : k / 2.2;
@@ -193,7 +200,7 @@
 
   /* ---------- Données ---------- */
   C.donnees = (voyages, modes = []) => {
-    const trajets = [], villes = new Map(), escales = new Map(), visites = new Set(), prevus = new Set();
+    const trajets = [], villes = new Map(), escales = new Map(), visites = new Set(), prevus = new Set(), etapes = new Set(), escVis = new Set();
     const garde = m => !modes.length || modes.includes(m);
     const ajouteVille = (c, prevu) => { const k = Od.cleVille(c); if (!villes.has(k) || !prevu) villes.set(k, c); (prevu ? prevus : visites).add(c.cc); };
     for (const v of voyages) {
@@ -202,8 +209,8 @@
         const segs = Od.segmentsTrajet(v, i).filter(s => garde(s.mode));
         if (!segs.length) return;
         segs.forEach(s => trajets.push({ mode: s.mode, prevu, points: [s.de, s.a] }));
-        ajouteVille(v.etapes[i], prevu); ajouteVille(v.etapes[i + 1], prevu);
-        (t.escales || []).forEach(e => { if (e.compte) ajouteVille(e.ville, prevu); else escales.set(Od.cleVille(e.ville), e.ville); });
+        ajouteVille(v.etapes[i], prevu); ajouteVille(v.etapes[i + 1], prevu); etapes.add(Od.cleVille(v.etapes[i])); etapes.add(Od.cleVille(v.etapes[i + 1]));
+        (t.escales || []).forEach(e => { if (e.compte) { ajouteVille(e.ville, prevu); escVis.add(Od.cleVille(e.ville)); } else escales.set(Od.cleVille(e.ville), e.ville); });
       });
     }
     for (const c of visites) prevus.delete(c);
@@ -212,6 +219,8 @@
     const freq = {};
     voyages.forEach(v => v.etapes.forEach(e => { const c = Od.cleVille(e); freq[c] = (freq[c] || 0) + 1; }));
     D.villes = [...villes.values()].sort((a, b) => (freq[Od.cleVille(b)] || 0) - (freq[Od.cleVille(a)] || 0));
+    for (const k of etapes) escVis.delete(k);
+    D.escVis = escVis;
     D.escales = [...escales.values()]; D.trajets = trajets; D.visites = visites; D.prevus = prevus; D.cleFc = '';
     villesVoyages = D.villes;
     dessiner();
