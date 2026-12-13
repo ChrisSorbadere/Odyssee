@@ -108,6 +108,7 @@
       const act = a.dataset.act;
       if (act === 'nouveau') editeur(null);
       else if (act === 'exemple') { voyages = [...voyages, ...Od.exemple()]; sauver(); tout(); Od.Carte.recentrer(); toast('Exemple ajouté — à effacer depuis Voyages'); }
+      else if (act === 'maj') Od.Maj && Od.Maj.verifier(a);
       else if (act === 'effacer-exemple') { voyages = voyages.filter(v => !v.demo); sauver(); tout(); toast('Exemple effacé'); }
       return;
     }
@@ -175,7 +176,7 @@
     if (!voyages.length) {
       z.innerHTML = `<div class="bientot" style="padding-top:60px">${ico('voyages')}<h3>Aucun voyage</h3><p>Ajoute ton premier voyage, ou regarde un exemple pour découvrir l'appli.</p>
         <div class="vide-actions"><button class="bouton plein" data-act="nouveau">${ico('plus')}Ajouter</button><button class="bouton ligne" data-act="exemple">Voir un exemple</button></div></div>
-        <div class="pied">Odyssée v${Od.VERSION}</div>`;
+        <div class="pied"><button class="bouton ligne" data-act="maj" style="margin-bottom:14px">${ico('etoile')}Rechercher une mise à jour</button><br>Odyssée v${Od.VERSION}</div>`;
       return;
     }
     const maxKm = Math.max(1, ...Object.values(b.kmMode));
@@ -194,7 +195,7 @@
       ${barres ? `<div class="barres">${barres}</div>` : ''}
       ${avenir.length ? `<div class="section-titre">À venir</div>${avenir.map(ligneVoyage).join('')}` : ''}
       ${Object.keys(parAn).sort().reverse().map(a => `<div class="section-titre">${esc(a)}</div>${parAn[a].map(ligneVoyage).join('')}`).join('')}
-      <div class="pied">Odyssée v${Od.VERSION}<br>Cartes : Natural Earth · Villes : GeoNames (CC BY 4.0)<br>Polices Jost et Fraunces (OFL) · Icônes Lucide (ISC)</div>`;
+      <div class="pied"><button class="bouton ligne" data-act="maj" style="margin-bottom:14px">${ico('etoile')}Rechercher une mise à jour</button><br>Odyssée v${Od.VERSION}<br>Cartes : Natural Earth · Villes : GeoNames (CC BY 4.0)<br>Polices Jost et Fraunces (OFL) · Icônes Lucide (ISC)</div>`;
   }
   $('#b-nouveau').innerHTML = ico('plus') + 'Nouveau';
   $('#b-nouveau').onclick = () => editeur(null);
