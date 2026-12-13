@@ -93,7 +93,7 @@ with sync_playwright() as p:
     pg.screenshot(path=f'{OUT}/08-editeur.png', full_page=True)
     pg.click('#ed-ok'); pg.wait_for_timeout(600)
     det = pg.inner_text('#f-corps')
-    ok('escale à Madrid' in det and pg.inner_text('#f-titre') == 'Lisbonne', 'enregistrement : titre auto Lisbonne, escale Madrid')
+    ok('escale à Madrid' in det and pg.inner_text('#f-titre') == 'Lisbonne, Séville', 'enregistrement : titre auto (Lisbonne + escale visitée Séville), escale Madrid')
     ok('juin 2019' in det, 'détail : date « juin 2019 »')
     ok('Séville · visitée' in det and 'Madrid · non visitée' in det, 'détail : escales visitée / non visitée')
     ok(det.index('Séville') < det.index('Madrid') and 'Train' in det and 'Bus' in det, 'détail : Séville puis Madrid, tronçons train puis bus')
