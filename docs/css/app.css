@@ -244,3 +244,18 @@ a.lien:active{background:var(--c-surface-2)}
 .feuille.pleine .f-corps{padding-bottom:65vh}
 .ville-champ.a-revoir input{border-color:var(--c-erreur);box-shadow:0 0 0 3px #ff9b8f22}
 .ajouts-etape{display:flex;flex-wrap:wrap;gap:4px 18px;margin-left:28px}
+
+/* Éditeur simplifié : liste de villes */
+.pt{display:flex;gap:10px;align-items:flex-start}
+.pt-num{flex:none;width:26px;height:26px;margin-top:10px;border-radius:50%;display:grid;place-items:center;font-size:var(--t-2);font-weight:600;color:var(--c-sur-accent);background:var(--c-accent)}
+.pt.est-escale .pt-num{background:transparent;color:var(--c-texte-2);border:1.5px solid #8f9bc9}
+.pt-corps{flex:1;min-width:0}
+.pt-outils{display:flex;align-items:center;flex-wrap:wrap;gap:2px 12px;min-height:40px}
+.pt-outils .duree{width:84px;min-height:34px;padding:0 8px;border-radius:9px;background:var(--c-fond);border:1px solid var(--c-bordure);outline:none;font-size:var(--t-2)}
+.pt-fleches{margin-left:auto;display:flex}
+.pt-seg{margin:0 0 6px 12px;padding:2px 0 6px 22px;border-left:2px dashed #ffffff22}
+.seg-modes{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.mode-ic{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--c-bordure);color:var(--c-texte-2);transition:background-color var(--duree),border-color var(--duree),color var(--duree)}
+.mode-ic svg.i{width:18px;height:18px}
+.mode-ic.on{border-color:var(--chip);color:var(--chip);background:#ffffff10}
+.mode-nom{font-size:var(--t-2);color:var(--c-texte-2);margin-left:6px}

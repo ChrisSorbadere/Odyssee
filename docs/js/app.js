@@ -305,17 +305,40 @@
     champ.value = Od.saisieDepuisIso(n.value, 'jour'); declencher(champ);
   });
 
-  /* ---------- Éditeur de voyage ---------- */
+  /* ---------- Éditeur de voyage (liste simple de villes) ----------
+     Un voyage se saisit comme une suite de villes dans l'ordre. Entre deux villes : le transport.
+     Une ville peut être marquée « escale » (simple passage) ; les escales peuvent être visitées ou non.
+     À l'enregistrement, la liste est convertie en étapes / trajets / escales. */
   let ed = null, edOrig = null;
   const villeOk = v => v && typeof v.lat === 'number';
+  function versPoints(v) {
+    const pts = [];
+    v.etapes.forEach((e, i) => {
+      const t = v.trajets[i];
+      pts.push({ ville: e, escale: false, visite: true, duree: '', mode: t ? t.mode : 'avion' });
+      if (t) (t.escales || []).forEach(s => pts.push({ ville: s.ville, escale: true, visite: !!s.compte, duree: s.duree || '', mode: s.mode || t.mode }));
+    });
+    return pts;
+  }
+  function depuisPoints(pts) {
+    const etapes = [], trajets = [];
+    pts.forEach((p, k) => {
+      const derniere = k === pts.length - 1;
+      if (!p.escale || k === 0 || derniere) { etapes.push(p.ville); if (!derniere) trajets.push({ mode: p.mode, escales: [] }); }
+      else trajets[trajets.length - 1].escales.push({ ville: p.ville, duree: (p.duree || '').trim(), compte: !!p.visite, mode: p.mode });
+    });
+    return { etapes, trajets };
+  }
+  const nouveauPoint = mode => ({ ville: null, escale: false, visite: true, duree: '', mode: mode || 'avion' });
   function editeur(v) {
     edOrig = v;
-    ed = v ? JSON.parse(JSON.stringify(v)) : { titre: '', statut: 'fait', debut: '', fin: '', etapes: [null, null], trajets: [{ mode: 'avion', escales: [] }] };
-    const prec = Od.precision(ed.debut) || 'jour';
-    ed.dates = { prec, debut: Od.saisieDepuisIso(ed.debut, prec), fin: Od.saisieDepuisIso(ed.fin, prec) };
-    ouvrir({ titre: v ? 'Modifier le voyage' : 'Nouveau voyage', corps: '', pleine: true, pied: `<button class="bouton ligne" id="ed-annuler">Annuler</button><button class="bouton plein" id="ed-ok">Enregistrer</button>` });
+    const base = v ? JSON.parse(JSON.stringify(v)) : { titre: '', statut: 'fait', debut: '', fin: '' };
+    const prec = Od.precision(base.debut) || 'jour';
+    ed = { titre: base.titre, statut: base.statut, points: v ? versPoints(base) : [nouveauPoint(), nouveauPoint()],
+      dates: { prec, debut: Od.saisieDepuisIso(base.debut, prec), fin: Od.saisieDepuisIso(base.fin, prec) } };
+    ouvrir({ titre: v ? 'Modifier le voyage' : 'Nouveau voyage', corps: '', pleine: true, pied: `<button class="bouton ligne" id="ed-annuler">Annuler</button><button class="bouton plein" id="ed-ok">Enregistrer</button>`, fermeture: () => { ed = null; } });
     rendreEditeur();
-    $('#ed-annuler').onclick = () => (edOrig ? detailVoyage(edOrig.id) : fermer());
+    $('#ed-annuler').onclick = () => { const o = edOrig; ed = null; o ? detailVoyage(o.id) : fermer(); };
     $('#ed-ok').onclick = enregistrer;
   }
   function champVille(chemin, val, ph) {
@@ -323,38 +346,37 @@
     return `<div class="ville-champ ${ok ? 'ok' : ''}" data-chemin="${chemin}"><input type="text" autocomplete="off" spellcheck="false" placeholder="${ph}" value="${esc(ok ? val.n : (val && val.texte) || '')}" aria-label="${ph}"><span class="pays">${ok ? esc(Od.nomPays(val.cc)) : ''}</span></div>`;
   }
   function htmlAjouts() {
-    const n = ed.etapes.length;
-    const retour = villeOk(ed.etapes[0]) && villeOk(ed.etapes[n - 1]) && Od.cleVille(ed.etapes[n - 1]) !== Od.cleVille(ed.etapes[0]);
-    return `<button class="lien-ajout" data-ed="etape">${ico('plus')}Ajouter une étape</button>${retour ? `<button class="lien-ajout" data-ed="retour">${ico('voyages')}Retour à ${esc(ed.etapes[0].n)}</button>` : ''}`;
+    const P = ed.points, n = P.length;
+    const retour = villeOk(P[0].ville) && villeOk(P[n - 1].ville) && Od.cleVille(P[n - 1].ville) !== Od.cleVille(P[0].ville);
+    return `<button class="lien-ajout" data-ed="ajout">${ico('plus')}Ajouter une ville</button>${retour ? `<button class="lien-ajout" data-ed="retour">${ico('voyages')}Retour à ${esc(P[0].ville.n)}</button>` : ''}`;
   }
   function rendreEditeur() {
-    const corps = $('#f-corps');
-    const n = ed.etapes.length;
+    const P = ed.points, n = P.length;
+    const modes = k => `<div class="seg-modes" role="group" aria-label="Transport">${Od.MODES.map(m => `<button class="mode-ic ${P[k].mode === m ? 'on' : ''}" style="--chip:${Od.COUL_NUIT[m]}" data-ed="mode" data-k="${k}" data-m="${m}" aria-label="${Od.NOM_MODE[m]}" title="${Od.NOM_MODE[m]}">${ico(m)}</button>`).join('')}<span class="mode-nom">${Od.NOM_MODE[P[k].mode]}</span></div>`;
     let it = '';
-    ed.etapes.forEach((e, i) => {
-      it += `<div class="ed-etape"><div class="ed-ligne">${champVille('e:' + i, e, i === 0 ? 'Ville de départ' : i === n - 1 ? 'Ville d’arrivée' : 'Étape')}${n > 2 ? `<button class="mini" data-ed="suppr-etape" data-i="${i}" aria-label="Retirer l'étape">${ico('x')}</button>` : ''}</div></div>`;
-      const t = ed.trajets[i];
-      if (t) {
-        const puces = (actif, attrs) => `<div class="chips">${Od.MODES.map(m => `<button class="chip ${actif === m ? 'on' : ''}" style="--chip:${Od.COUL_NUIT[m]}" ${attrs} data-m="${m}" aria-label="${Od.NOM_MODE[m]}">${ico(m)}${actif === m ? Od.NOM_MODE[m] : ''}</button>`).join('')}</div>`;
-        const ne = t.escales.length;
-        it += `<div class="ed-trajet">${ne ? '<div class="ed-label">Jusqu’à la 1<sup>re</sup> escale</div>' : ''}${puces(t.mode, `data-ed="mode" data-i="${i}"`)}
-          ${t.escales.map((s, j) => `<div class="ed-escale"><div class="ed-tete-escale"><span>Escale ${j + 1}</span>
-              <button class="mini" data-ed="escale-haut" data-i="${i}" data-j="${j}" ${j === 0 ? 'disabled' : ''} aria-label="Monter l'escale">${ico('fleche_haut')}</button>
-              <button class="mini" data-ed="escale-bas" data-i="${i}" data-j="${j}" ${j === ne - 1 ? 'disabled' : ''} aria-label="Descendre l'escale">${ico('fleche_bas')}</button>
-              <button class="mini" data-ed="suppr-escale" data-i="${i}" data-j="${j}" aria-label="Retirer l'escale">${ico('x')}</button></div>
-            ${champVille(`s:${i}:${j}`, s.ville, 'Ville d’escale')}
-            <div class="opts"><input type="text" placeholder="Durée (ex. 2 h)" value="${esc(s.duree)}" data-duree="${i}:${j}" aria-label="Durée de l'escale"><label class="case"><input type="checkbox" ${s.compte ? 'checked' : ''} data-compte="${i}:${j}">Ville visitée</label></div>
-            <div class="ed-label">Puis ${j === ne - 1 ? 'jusqu’à l’étape suivante' : 'jusqu’à l’escale ' + (j + 2)}</div>${puces(s.mode || t.mode, `data-ed="mode-escale" data-i="${i}" data-j="${j}"`)}</div>`).join('')}
-          <button class="lien-ajout" data-ed="escale" data-i="${i}">${ico('plus')}Ajouter une escale</button></div>`;
-      }
+    P.forEach((p, k) => {
+      const bout = k === 0 || k === n - 1;
+      const ph = k === 0 ? 'Ville de départ' : k === n - 1 ? 'Ville d’arrivée' : 'Ville';
+      it += `<div class="pt ${p.escale && !bout ? 'est-escale' : ''}"><span class="pt-num">${k + 1}</span>
+        <div class="pt-corps">${champVille('p:' + k, p.ville, ph)}
+          <div class="pt-outils">
+            ${!bout ? `<label class="case"><input type="checkbox" data-escale="${k}" ${p.escale ? 'checked' : ''}>Escale</label>` : ''}
+            ${!bout && p.escale ? `<label class="case"><input type="checkbox" data-visite="${k}" ${p.visite ? 'checked' : ''}>visitée</label><input type="text" class="duree" placeholder="durée" value="${esc(p.duree)}" data-duree="${k}" aria-label="Durée de l'escale">` : ''}
+            <span class="pt-fleches">
+              <button class="mini" data-ed="haut" data-k="${k}" ${k === 0 ? 'disabled' : ''} aria-label="Monter">${ico('fleche_haut')}</button>
+              <button class="mini" data-ed="bas" data-k="${k}" ${k === n - 1 ? 'disabled' : ''} aria-label="Descendre">${ico('fleche_bas')}</button>
+              <button class="mini" data-ed="suppr" data-k="${k}" ${n <= 2 ? 'disabled' : ''} aria-label="Retirer">${ico('x')}</button>
+            </span>
+          </div></div></div>`;
+      if (k < n - 1) it += `<div class="pt-seg">${modes(k)}</div>`;
     });
-    corps.innerHTML = `
-      <label class="champ"><span>Titre</span><input type="text" id="ed-titre" value="${esc(ed.titre)}" placeholder="Automatique si vide" maxlength="80"></label>
-      <div class="champ"><span>Statut</span><div class="segment"><button data-ed="statut" data-v="fait" class="${ed.statut === 'fait' ? 'on' : ''}">Réalisé</button><button data-ed="statut" data-v="prevu" class="${ed.statut === 'prevu' ? 'on' : ''}">Prévu</button></div></div>
-      ${blocDates('voyage', ed.dates.prec, [{ id: 'ed-debut', label: 'Départ', txt: ed.dates.debut }, { id: 'ed-fin', label: 'Retour', txt: ed.dates.fin }])}
-      <div class="champ"><span>Itinéraire</span></div>
+    $('#f-corps').innerHTML = `
+      <div class="champ"><span>Villes, dans l’ordre du voyage</span></div>
       ${it}
       <div class="ajouts-etape">${htmlAjouts()}</div>
+      <label class="champ" style="margin-top:18px"><span>Titre</span><input type="text" id="ed-titre" value="${esc(ed.titre)}" placeholder="Automatique si vide" maxlength="80"></label>
+      <div class="champ"><span>Statut</span><div class="segment"><button data-ed="statut" data-v="fait" class="${ed.statut === 'fait' ? 'on' : ''}">Réalisé</button><button data-ed="statut" data-v="prevu" class="${ed.statut === 'prevu' ? 'on' : ''}">Prévu</button></div></div>
+      ${blocDates('voyage', ed.dates.prec, [{ id: 'ed-debut', label: 'Départ (facultatif)', txt: ed.dates.debut }, { id: 'ed-fin', label: 'Retour', txt: ed.dates.fin }])}
       <div class="erreur" id="ed-erreur" role="alert"></div>`;
   }
   // saisie dans l'éditeur
@@ -370,8 +392,7 @@
       if (e.isTrusted !== false && Od.lireSaisieDate(t.value, t.dataset.datePrec) && f && !f.value) { f.value = t.value; ed.dates.fin = t.value; }
     }
     else if (t.id === 'ed-fin') { ed.dates.fin = t.value; ed.dates.prec = t.dataset.datePrec; }
-    else if (t.dataset.duree) { const [i, j] = t.dataset.duree.split(':'); ed.trajets[i].escales[j].duree = t.value; }
-    else if (t.dataset.compte) { const [i, j] = t.dataset.compte.split(':'); ed.trajets[i].escales[j].compte = t.checked; }
+    else if (t.dataset.duree) ed.points[+t.dataset.duree].duree = t.value;
     else if (t.closest('.ville-champ')) {
       const ch = t.closest('.ville-champ');
       ecrireChemin(ch.dataset.chemin, { texte: t.value });
@@ -380,10 +401,16 @@
       rechercheT = setTimeout(() => suggerer(ch, t.value), 120);
     }
   });
-  $('#f-corps').addEventListener('change', e => { if (ed && e.target.dataset.compte) { const [i, j] = e.target.dataset.compte.split(':'); ed.trajets[i].escales[j].compte = e.target.checked; } });
+  $('#f-corps').addEventListener('change', e => {
+    if (!ed) return;
+    const t = e.target;
+    if (t.dataset.escale) { const p = ed.points[+t.dataset.escale]; p.escale = t.checked; if (t.checked) p.visite = false; garderPosition(rendreEditeur); }
+    else if (t.dataset.visite) ed.points[+t.dataset.visite].visite = t.checked;
+  });
+  function garderPosition(f) { const y = $('#f-corps').scrollTop; f(); $('#f-corps').scrollTop = y; }
   function ecrireChemin(ch, val) {
     const p = ch.split(':');
-    if (p[0] === 'e') ed.etapes[+p[1]] = val; else ed.trajets[+p[1]].escales[+p[2]].ville = val;
+    if (p[0] === 'p' && ed && ed.points[+p[1]]) ed.points[+p[1]].ville = val;
   }
   /* Liste de propositions sous un champ ville : toujours entièrement visible (défilement interne) */
   function boite(ch, items, { entete = '', vide = '' } = {}) {
@@ -426,10 +453,9 @@
   }
   /** Champ vide de l'éditeur de voyage : propose les villes déjà saisies dans ce voyage (retour, ville revisitée) */
   function rapides(ch) {
-    if (!ed || !ch.dataset.chemin || ch.dataset.chemin === 'nv') return;
+    if (!ed || !ch.dataset.chemin || !ch.dataset.chemin.startsWith('p:')) return;
     const vues = new Map();
-    ed.etapes.forEach(e => { if (villeOk(e)) vues.set(Od.cleVille(e), e); });
-    ed.trajets.forEach(t => t.escales.forEach(s => { if (villeOk(s.ville)) vues.set(Od.cleVille(s.ville), s.ville); }));
+    ed.points.forEach(p => { if (villeOk(p.ville)) vues.set(Od.cleVille(p.ville), p.ville); });
     if (vues.size) boite(ch, [...vues.values()], { entete: 'Villes déjà dans ce voyage' });
   }
   function fermerSuggestions() { document.querySelectorAll('.suggestions').forEach(s => s.remove()); }
@@ -456,79 +482,57 @@
   });
   $('#f-corps').addEventListener('click', e => {
     const b = e.target.closest('[data-ed]'); if (!b || !ed) return;
-    const a = b.dataset.ed, i = +b.dataset.i;
+    const a = b.dataset.ed, k = +b.dataset.k, P = ed.points;
     if (a === 'statut') ed.statut = b.dataset.v;
-    else if (a === 'mode') ed.trajets[i].mode = b.dataset.m;
-    else if (a === 'escale') { const tr = ed.trajets[i], der = tr.escales[tr.escales.length - 1]; tr.escales.push({ ville: null, duree: '', compte: false, mode: (der && der.mode) || tr.mode }); }
-    else if (a === 'mode-escale') ed.trajets[i].escales[+b.dataset.j].mode = b.dataset.m;
-    else if (a === 'escale-haut' || a === 'escale-bas') {
-      const es = ed.trajets[i].escales, j = +b.dataset.j, k = a === 'escale-haut' ? j - 1 : j + 1;
-      if (k >= 0 && k < es.length) [es[j], es[k]] = [es[k], es[j]];
-    }
-    else if (a === 'suppr-escale') ed.trajets[i].escales.splice(+b.dataset.j, 1);
-    else if (a === 'retour') { ed.etapes.push({ ...ed.etapes[0] }); ed.trajets.push({ mode: ed.trajets[0]?.mode || 'avion', escales: [] }); }
-    else if (a === 'etape') { ed.etapes.push(null); ed.trajets.push({ mode: ed.trajets[ed.trajets.length - 1]?.mode || 'avion', escales: [] }); }
-    else if (a === 'suppr-etape') { ed.etapes.splice(i, 1); ed.trajets.splice(Math.min(i, ed.trajets.length - 1), 1); }
-    const y = $('#f-corps').scrollTop;
-    rendreEditeur(); $('#f-corps').scrollTop = y;
-    if (a === 'escale' || a === 'etape') { const l = [...document.querySelectorAll('#f-corps .ville-champ:not(.ok) input')].pop(); l && l.focus(); }
+    else if (a === 'mode') P[k].mode = b.dataset.m;
+    else if (a === 'ajout') { const m = P.length >= 2 ? P[P.length - 2].mode : 'avion'; P[P.length - 1].mode = m; P.push(nouveauPoint(m)); }
+    else if (a === 'retour') { P[P.length - 1].mode = P[0].mode; P.push({ ...nouveauPoint(P[0].mode), ville: { ...P[0].ville } }); }
+    else if (a === 'haut' || a === 'bas') { const j = a === 'haut' ? k - 1 : k + 1; if (j >= 0 && j < P.length) [P[k], P[j]] = [P[j], P[k]]; }
+    else if (a === 'suppr' && P.length > 2) P.splice(k, 1);
+    else return;
+    garderPosition(rendreEditeur);
+    if (a === 'ajout') { const l = $(`#f-corps [data-chemin="p:${P.length - 1}"] input`); l && l.focus(); }
   });
   function titreAuto(v) {
     const dep = v.etapes[0].n;
-    const autres = [...new Set(v.etapes.slice(1).map(e => e.n))].filter(n => n !== dep);
+    const visitees = v.trajets.flatMap(t => (t.escales || []).filter(s => s.compte).map(s => s.ville.n));
+    const autres = [...new Set([...v.etapes.slice(1).map(e => e.n), ...visitees])].filter(n => n !== dep);
     if (!autres.length) return dep;
     return autres.length > 3 ? autres.slice(0, 3).join(', ') + '…' : autres.join(', ');
   }
   async function enregistrer() {
     const err = m => { $('#ed-erreur').textContent = m; $('#ed-erreur').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
     document.querySelectorAll('#f-corps .a-revoir').forEach(x => x.classList.remove('a-revoir'));
-    const marquer = chemin => { const c = document.querySelector(`#f-corps [data-chemin="${chemin}"]`); if (c) { c.classList.add('a-revoir'); c.scrollIntoView({ block: 'center', behavior: 'smooth' }); } };
-    const nomEtape = i => (i === 0 ? 'Départ' : i === ed.etapes.length - 1 ? 'Arrivée' : `Étape ${i + 1}`);
-    // noms tapés en entier sans toucher la liste : on retrouve la ville
-    for (let i = 0; i < ed.etapes.length; i++) {
-      const e = ed.etapes[i];
-      if (!villeOk(e) && e && e.texte) { const v = await Od.villeExacte(e.texte); if (v) ed.etapes[i] = v; }
+    // noms tapés sans toucher la liste : on retrouve la ville
+    for (const p of ed.points) if (!villeOk(p.ville) && p.ville && p.ville.texte) { const v = await Od.villeExacte(p.ville.texte); if (v) p.ville = v; }
+    // lignes laissées vides : on les ignore (il en faut au moins deux remplies)
+    const remplis = ed.points.filter(p => villeOk(p.ville) || (p.ville && p.ville.texte && p.ville.texte.trim()));
+    if (remplis.length >= 2) ed.points = remplis;
+    garderPosition(rendreEditeur);
+    const k = ed.points.findIndex(p => !villeOk(p.ville));
+    if (k >= 0) {
+      const p = ed.points[k], c = $(`#f-corps [data-chemin="p:${k}"]`);
+      if (c) { c.classList.add('a-revoir'); c.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+      return err(p.ville && p.ville.texte ? `Ville ${k + 1} : « ${p.ville.texte} » n’est pas reconnue. Touche la bonne ville dans la liste qui s’affiche quand tu tapes.` : `Ville ${k + 1} : indique la ville.`);
     }
-    for (const t of ed.trajets) for (const s of t.escales) {
-      if (!villeOk(s.ville) && s.ville && s.ville.texte) { const v = await Od.villeExacte(s.ville.texte); if (v) s.ville = v; }
-    }
-    for (let i = 0; i < ed.etapes.length; i++) {
-      const e = ed.etapes[i];
-      if (!villeOk(e)) { rendreEditeur(); marquer('e:' + i); return err(e && e.texte ? `${nomEtape(i)} : « ${e.texte} » n’est pas reconnu. Choisis la ville dans la liste qui s’affiche quand tu tapes.` : `${nomEtape(i)} : indique la ville.`); }
-    }
-    for (let i = 0; i < ed.trajets.length; i++) for (let j = 0; j < ed.trajets[i].escales.length; j++) {
-      const s = ed.trajets[i].escales[j];
-      if (!villeOk(s.ville)) { rendreEditeur(); marquer(`s:${i}:${j}`); return err(s.ville && s.ville.texte ? `Escale : « ${s.ville.texte} » n’est pas reconnue. Choisis-la dans la liste, ou retire l’escale.` : 'Une escale n’a pas de ville : indique-la ou retire l’escale.'); }
-    }
-    for (let i = 1; i < ed.etapes.length; i++) {
-      if (Od.cleVille(ed.etapes[i]) === Od.cleVille(ed.etapes[i - 1])) { rendreEditeur(); marquer('e:' + i); return err(`${nomEtape(i - 1)} et ${nomEtape(i).toLowerCase()} sont la même ville (${ed.etapes[i].n}). Un aller-retour se note : départ → destination → retour au départ. Retire l’une des deux.`); }
-    }
-    for (let i = 0; i < ed.trajets.length; i++) {
-      const pts = [ed.etapes[i], ...ed.trajets[i].escales.map(s => s.ville), ed.etapes[i + 1]];
-      for (let j = 1; j < pts.length; j++) if (Od.cleVille(pts[j]) === Od.cleVille(pts[j - 1])) {
-        rendreEditeur(); marquer(`s:${i}:${Math.min(j - 1, ed.trajets[i].escales.length - 1)}`);
-        return err(`${pts[j].n} apparaît deux fois de suite (escale et étape). Retire l’escale en trop.`);
-      }
-    }
-    rendreEditeur();
+    // même ville deux fois de suite : on garde une seule fois, sans bloquer
+    const pts = ed.points.filter((p, i, t) => i === 0 || Od.cleVille(p.ville) !== Od.cleVille(t[i - 1].ville));
+    if (pts.length < 2) return err('Indique au moins deux villes différentes.');
     const P = ed.dates.prec, FMT = PH_DATE[P];
     const debut = Od.lireSaisieDate(ed.dates.debut, P), fin = Od.lireSaisieDate(ed.dates.fin, P);
-    if (debut === '') return err('Indique au moins la date de départ. Pour un voyage ancien, choisis « Mois » ou « Année ».');
-    if (debut === null) return err(`Date de départ incomplète ou impossible (format ${FMT}).`);
-    if (fin === null) return err(`Date de retour incomplète ou impossible (format ${FMT}).`);
-    if (fin && Od.finPeriode(fin) < Od.debutPeriode(debut)) return err('La date de retour est avant la date de départ.');
+    if (debut === null) return err(`Date de départ incomplète (format ${FMT}), ou laisse-la vide.`);
+    if (fin === null) return err(`Date de retour incomplète (format ${FMT}), ou laisse-la vide.`);
+    if (debut && fin && Od.finPeriode(fin) < Od.debutPeriode(debut)) return err('La date de retour est avant la date de départ.');
     const net = c => ({ n: c.n, cc: c.cc, lat: c.lat, lon: c.lon });
-    const v = {
-      id: edOrig ? edOrig.id : Od.id(), statut: ed.statut, debut, fin: fin || debut,
-      etapes: ed.etapes.map(net),
-      trajets: ed.trajets.map(t => ({ mode: t.mode, escales: t.escales.map(s => ({ ville: net(s.ville), duree: (s.duree || '').trim(), compte: !!s.compte, mode: s.mode || t.mode })) }))
-    };
-    v.titre = ed.titre.trim() || titreAuto(v);
+    const { etapes, trajets } = depuisPoints(pts.map(p => ({ ...p, ville: net(p.ville) })));
+    const v = { id: edOrig ? edOrig.id : Od.id(), statut: ed.statut, debut: debut || '', fin: fin || debut || '', etapes, trajets };
+    v.titre = (ed.titre || '').trim() || titreAuto(v);
     if (edOrig && edOrig.demo) v.demo = true;
     voyages = edOrig ? voyages.map(x => (x.id === v.id ? v : x)) : [...voyages, v];
+    const modif = !!edOrig;
     sauver(); ed = null; tout();
     detailVoyage(v.id);
-    toast(edOrig ? 'Voyage modifié' : 'Voyage ajouté');
+    toast(modif ? 'Voyage modifié' : 'Voyage ajouté');
   }
 
   /* ---------- Écrans « bientôt » ---------- */

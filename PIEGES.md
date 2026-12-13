@@ -2,6 +2,7 @@
 
 ## À retenir
 (10 lignes max, les plus importantes en haut)
+- [2026-12-13] Saisie des voyages : Chris veut du simple, sans blocage — Faire plutôt : une liste de villes dans l'ordre (case « Escale » par ville), transport entre deux villes ; doublons consécutifs fusionnés, lignes vides ignorées, dates facultatives ; seul blocage : ville non reconnue.
 - [2026-12-13] GitHub Pages publie la RACINE du dépôt (pas /docs) : l'appli web est à …/Odyssee/docs/ — Faire plutôt : l'APK lit la version sur raw.githubusercontent.com (main/docs/version.json) ; garder aussi /version.json à la racine identique (lu par la v0.2.5).
 - [2026-12-13] Mises à jour sans réinstaller (Chris désinstallait à chaque fois, ce qui efface ses données) — Faire plutôt : modif web = paquet zip publié par web.yml et appliqué par LiveUpdate ; ne relever « natif » dans docs/version.json (build APK minimal) que si la partie Android change.
 - [2026-12-13] Capacitor.Plugins.App n'existe pas sans import — Faire plutôt : Od.plugin('Nom') (Capacitor.registerPlugin), sinon bouton retour et version installée ne marchent pas.
