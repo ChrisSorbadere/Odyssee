@@ -184,24 +184,35 @@ with sync_playwright() as p:
     # --- Mise à jour ---
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
-    ok('dernière version (0.2.4)' in pg.inner_text('#toast'), f"web : déjà à jour → {pg.inner_text('#toast')}")
-    pg.route('**/version.json*', lambda r: r.fulfill(status=200, content_type='application/json', body='{"version":"0.3.0"}'))
+    ok('dernière version (0.2.5)' in pg.inner_text('#toast'), f"web : déjà à jour → {pg.inner_text('#toast')}")
+    pg.route('**/version.json*', lambda r: r.fulfill(status=200, content_type='application/json', body='{"version":"0.3.0","natif":7}', headers={'access-control-allow-origin': '*'}))
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
     ok('0.3.0' in pg.inner_text('#f-corps'), 'web : nouvelle version proposée')
     pg.click('#mj-plus-tard'); pg.wait_for_timeout(300)
-    pg.unroute('**/version.json*')
-    rel = json.dumps({"tag_name": "v0.2.3-b4", "assets": [{"name": "Odyssee-0.2.3-b4.apk", "size": 6800000, "browser_download_url": "https://github.com/ChrisSorbadere/Odyssee/releases/download/v0.2.3-b4/Odyssee-0.2.3-b4.apk"}]})
-    pg.route('https://api.github.com/**', lambda r: r.fulfill(status=200, content_type='application/json', body=rel, headers={'access-control-allow-origin': '*'}))
-    pg.evaluate("""() => { Capacitor.isNativePlatform = () => true; Capacitor.Plugins.App = { getInfo: async () => ({ version: '0.2.4', build: '3' }) }; window.__url = null; Od.ouvrirExterne = u => { window.__url = u; }; }""")
+    # APK simulé : build 7 → mise à jour en direct du paquet web
+    pg.evaluate("""() => {
+      window.__lu = [];
+      Capacitor.isNativePlatform = () => true;
+      const lu = { ready: async () => ({}), downloadBundle: async o => { window.__lu.push(['dl', o.url, o.bundleId]); }, setNextBundle: async o => { window.__lu.push(['next', o.bundleId]); }, reload: async () => { window.__lu.push(['reload']); } };
+      window.__build = '7';
+      Od.plugin = n => n === 'LiveUpdate' ? lu : { getInfo: async () => ({ version: '0.2.5', build: window.__build }), addListener: () => {} };
+      window.__url = null; Od.ouvrirExterne = u => { window.__url = u; };
+    }""")
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
-    ok('build 4' in pg.inner_text('#f-corps') and 'Chrome' in pg.inner_text('#f-corps'), 'APK : build 4 proposé (installé : build 3)')
+    ok('sans rien réinstaller' in pg.inner_text('#f-corps'), 'APK build 7 : mise à jour en direct proposée')
     pg.screenshot(path=f'{OUT}/19-maj.png')
-    pg.click('#mj-ok'); pg.wait_for_timeout(200)
-    ok((pg.evaluate('window.__url') or '').endswith('Odyssee-0.2.3-b4.apk'), 'APK : téléchargement du fichier .apk')
-    pg.evaluate("() => { Capacitor.Plugins.App = { getInfo: async () => ({ version: '0.2.3', build: '4' }) }; }")
+    pg.click('#mj-ok'); pg.wait_for_timeout(1200)
+    lu = pg.evaluate('window.__lu')
+    ok(lu and lu[0][0] == 'dl' and lu[0][1].endswith('/releases/download/web-v0.3.0/odyssee-web-0.3.0.zip') and ['next', '0.3.0'] in lu and ['reload'] in lu, f'APK : paquet téléchargé puis appliqué {lu}')
+    # APK ancien (build 6 < natif 7) → nouvel APK à installer
+    rel = json.dumps({"tag_name": "v0.2.5-b7", "assets": [{"name": "Odyssee-0.2.5-b7.apk", "size": 6900000, "browser_download_url": "https://github.com/ChrisSorbadere/Odyssee/releases/download/v0.2.5-b7/Odyssee-0.2.5-b7.apk"}]})
+    pg.route('https://api.github.com/**', lambda r: r.fulfill(status=200, content_type='application/json', body=rel, headers={'access-control-allow-origin': '*'}))
+    pg.evaluate("window.__build = '6'")
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
-    ok('dernière version' in pg.inner_text('#toast'), 'APK : à jour quand le build est le même')
-    pg.unroute('https://api.github.com/**')
+    ok('build 7' in pg.inner_text('#f-corps') and 'Ne désinstalle pas' in pg.inner_text('#f-corps'), 'APK build 6 : nouvel APK demandé, avertissement données')
+    pg.click('#mj-ok'); pg.wait_for_timeout(200)
+    ok((pg.evaluate('window.__url') or '').endswith('Odyssee-0.2.5-b7.apk'), 'APK : téléchargement du fichier .apk')
+    pg.unroute('https://api.github.com/**'); pg.unroute('**/version.json*')
     pg.reload(); pg.wait_for_timeout(1000)
 
     # hors ligne

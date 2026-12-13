@@ -3,6 +3,16 @@
   "appName": "Odyssée",
   "webDir": "docs",
   "backgroundColor": "#070b1f",
-  "android": { "allowMixedContent": false },
-  "plugins": { "SystemBars": { "style": "DARK" } }
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    },
+    "LiveUpdate": {
+      "readyTimeout": 10000,
+      "autoDeleteBundles": true
+    }
+  }
 }

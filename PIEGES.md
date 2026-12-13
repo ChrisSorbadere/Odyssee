@@ -2,6 +2,8 @@
 
 ## À retenir
 (10 lignes max, les plus importantes en haut)
+- [2026-12-13] Mises à jour sans réinstaller (Chris désinstallait à chaque fois, ce qui efface ses données) — Faire plutôt : modif web = paquet zip publié par web.yml et appliqué par LiveUpdate ; ne relever « natif » dans docs/version.json (build APK minimal) que si la partie Android change.
+- [2026-12-13] Capacitor.Plugins.App n'existe pas sans import — Faire plutôt : Od.plugin('Nom') (Capacitor.registerPlugin), sinon bouton retour et version installée ne marchent pas.
 - [2026-12-13] Dates : jamais de sélecteur seul — Faire plutôt : saisie clavier JJ/MM/AAAA (bouton calendrier en plus) et précision Jour / Mois / Année pour les voyages anciens ; dates stockées 'AAAA-MM-JJ', 'AAAA-MM' ou 'AAAA'.
 - [2026-12-13] Petites destinations introuvables (Mata-Utu, Wallis) — Faire plutôt : garder toute la base de villes (≥ 1 000 hab.), pas de seuil de population.
 - [2026-12-13] Chaque version : incrémenter Od.VERSION, package.json, docs/version.json et CACHE_VERSION — sinon le bouton « Rechercher une mise à jour » ne voit rien (web).

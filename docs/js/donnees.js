@@ -1,7 +1,7 @@
 /* Odyssée — données : stockage, villes, pays, calculs */
 'use strict';
 const Od = window.Od = {};
-Od.VERSION = '0.2.4';
+Od.VERSION = '0.2.5';
 
 /* ---------- Utilitaires ---------- */
 Od.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -90,6 +90,11 @@ Od.dans = s => {
   const m = Math.round(j / 30.4);
   return m < 18 ? `dans ${m} mois` : `dans ${Math.round(j / 365)} ans`;
 };
+
+/* ---------- Plugins natifs (APK) : Capacitor.registerPlugin, une seule fois par plugin ---------- */
+const plugins = {};
+Od.natif = () => !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+Od.plugin = nom => (Od.natif() ? (plugins[nom] || (plugins[nom] = Capacitor.registerPlugin(nom))) : null);
 
 /* ---------- Icônes (tracés Lucide, licence ISC) ---------- */
 const P = {

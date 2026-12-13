@@ -1,12 +1,20 @@
-/* Odyssée — recherche de mise à jour (APK : dernière version publiée sur GitHub ; web : version.json) */
+/* Odyssée — mises à jour
+   - APK : mise à jour « en direct » de l'appli web embarquée (plugin LiveUpdate) : le paquet web
+     est téléchargé depuis GitHub et appliqué sans réinstaller l'APK. Un nouvel APK n'est demandé
+     que si version.json l'exige (champ « natif » = build APK minimal).
+   - Web : version.json + rechargement par le service worker. */
 'use strict';
 (() => {
   const { esc, ico } = Od;
   const ui = Od.ui;
   const DEPOT = 'ChrisSorbadere/Odyssee';
+  const PAGES = 'https://chrissorbadere.github.io/Odyssee/';
   const M = Od.Maj = {};
-  const natif = () => !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
-  const CLE = 'od_maj_derniere_verif';
+  const natif = Od.natif;
+  const LU = () => Od.plugin('LiveUpdate');
+
+  // l'appli démarre bien : pas de retour arrière vers la version précédente
+  if (natif()) { try { LU().ready().catch(() => {}); } catch {} }
 
   const plusRecente = (a, b) => {
     const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
@@ -14,52 +22,78 @@
     return false;
   };
 
-  async function installee() {
-    if (natif() && Capacitor.Plugins && Capacitor.Plugins.App) {
-      try { const i = await Capacitor.Plugins.App.getInfo(); return { version: i.version, build: +i.build || 0 }; } catch {}
-    }
-    return { version: Od.VERSION, build: 0 };
+  async function buildInstalle() {
+    try { const i = await Od.plugin('App').getInfo(); return +i.build || 0; } catch { return 0; }
   }
-  async function disponible() {
-    if (natif()) {
-      const r = await fetch(`https://api.github.com/repos/${DEPOT}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
-      if (!r.ok) throw new Error('GitHub ne répond pas (' + r.status + ')');
-      const j = await r.json();
-      const m = /^v([\d.]+)-b(\d+)$/.exec(j.tag_name || '');
-      const apk = (j.assets || []).find(a => /\.apk$/i.test(a.name));
-      if (!m || !apk) throw new Error('version publiée illisible');
-      return { version: m[1], build: +m[2], url: apk.browser_download_url, taille: apk.size };
-    }
-    const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
-    if (!r.ok) throw new Error('site injoignable');
+  async function versionPubliee() {
+    const r = await fetch((natif() ? PAGES : './') + 'version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('site injoignable (' + r.status + ')');
     const j = await r.json();
-    return { version: j.version, build: 0 };
+    return { version: String(j.version), natif: +j.natif || 0 };
+  }
+  async function dernierApk() {
+    const r = await fetch(`https://api.github.com/repos/${DEPOT}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+    if (!r.ok) throw new Error('GitHub ne répond pas (' + r.status + ')');
+    const j = await r.json();
+    const m = /^v([\d.]+)-b(\d+)$/.exec(j.tag_name || ''), apk = (j.assets || []).find(a => /\.apk$/i.test(a.name));
+    if (!m || !apk) throw new Error('version publiée illisible');
+    return { version: m[1], build: +m[2], url: apk.browser_download_url, taille: apk.size };
   }
 
-  /** Renvoie { maj: bool, ici, dispo } */
-  async function comparer() {
-    const [ici, dispo] = await Promise.all([installee(), disponible()]);
-    const maj = natif() ? dispo.build > ici.build : plusRecente(dispo.version, ici.version);
-    try { localStorage.setItem(CLE, String(Date.now())); } catch {}
-    return { maj, ici, dispo };
+  /** { type: 'aucune' | 'web' | 'paquet' | 'apk', ... } */
+  async function chercher() {
+    const pub = await versionPubliee();
+    if (!natif()) return plusRecente(pub.version, Od.VERSION) ? { type: 'web', version: pub.version } : { type: 'aucune' };
+    const build = await buildInstalle();
+    if (build < pub.natif) { const a = await dernierApk(); return { type: 'apk', ...a, buildIci: build }; }
+    if (plusRecente(pub.version, Od.VERSION)) return { type: 'paquet', version: pub.version, url: `https://github.com/${DEPOT}/releases/download/web-v${pub.version}/odyssee-web-${pub.version}.zip` };
+    return { type: 'aucune' };
   }
 
-  function proposer({ ici, dispo }) {
-    const mo = dispo.taille ? ` · ${(dispo.taille / 1048576).toFixed(1).replace('.', ',')} Mo` : '';
-    ui.ouvrir({
-      titre: 'Mise à jour disponible',
-      corps: `<div class="statut"><i style="background:#f4c46b"></i>Version ${esc(dispo.version)}${natif() ? ` (build ${dispo.build})` : ''}${mo}</div>
-        <p class="ligne-info">Version installée : ${esc(ici.version)}${natif() && ici.build ? ` (build ${ici.build})` : ''}.</p>
-        ${natif()
-          ? `<p class="ligne-info">Le fichier se télécharge dans Chrome. Ouvre-le depuis la notification de téléchargement, puis touche « Mettre à jour ». Tes voyages et tes notes sont conservés.</p>`
-          : `<p class="ligne-info">L’appli va se recharger avec la nouvelle version. Tes voyages et tes notes sont conservés.</p>`}`,
-      pied: `<button class="bouton ligne" id="mj-plus-tard">Plus tard</button><button class="bouton plein" id="mj-ok">${natif() ? 'Télécharger' : 'Mettre à jour'}</button>`
-    });
+  /* ---------- Mise à jour en direct (APK) ---------- */
+  const prets = new Set();
+  async function preparerPaquet(r) {
+    if (prets.has(r.version)) return;
+    try { await LU().downloadBundle({ url: r.url, bundleId: r.version }); }
+    catch (e) { if (!/exist/i.test(String(e && e.message))) throw e; } // déjà téléchargé
+    await LU().setNextBundle({ bundleId: r.version });
+    prets.add(r.version);
+  }
+  async function installerPaquet(r) {
+    ui.toast('Téléchargement de la version ' + r.version + '…');
+    try { await preparerPaquet(r); ui.toast('Redémarrage…'); setTimeout(() => LU().reload(), 400); }
+    catch (e) { ui.toast('Mise à jour impossible : ' + (e.message || e)); }
+  }
+
+  /* ---------- Fenêtres ---------- */
+  function proposer(r) {
+    if (r.type === 'paquet') {
+      ui.ouvrir({
+        titre: 'Mise à jour disponible',
+        corps: `<div class="statut"><i style="background:#f4c46b"></i>Version ${esc(r.version)}</div>
+          <p class="ligne-info">Version actuelle : ${esc(Od.VERSION)}. La mise à jour se fait dans l’appli, en quelques secondes, sans rien réinstaller. Tes voyages et tes notes sont conservés.</p>`,
+        pied: `<button class="bouton ligne" id="mj-plus-tard">Plus tard</button><button class="bouton plein" id="mj-ok">Mettre à jour</button>`
+      });
+      document.getElementById('mj-ok').onclick = () => { ui.fermer(); installerPaquet(r); };
+    } else if (r.type === 'apk') {
+      const mo = r.taille ? ` · ${(r.taille / 1048576).toFixed(1).replace('.', ',')} Mo` : '';
+      ui.ouvrir({
+        titre: 'Nouvelle version à installer',
+        corps: `<div class="statut"><i style="background:#f4c46b"></i>Version ${esc(r.version)} (build ${r.build})${mo}</div>
+          <p class="ligne-info">Cette version change la partie Android de l’appli : il faut installer le fichier une fois. Ouvre-le depuis la notification de téléchargement puis touche « Mettre à jour ».</p>
+          <p class="ligne-info"><b>Ne désinstalle pas l’appli avant</b> : la désinstallation efface tes voyages et tes notes. Si l’installation reste bloquée, redémarre le téléphone et relance-la.</p>`,
+        pied: `<button class="bouton ligne" id="mj-plus-tard">Plus tard</button><button class="bouton plein" id="mj-ok">Télécharger</button>`
+      });
+      document.getElementById('mj-ok').onclick = () => { ui.fermer(); Od.ouvrirExterne(r.url); };
+    } else {
+      ui.ouvrir({
+        titre: 'Mise à jour disponible',
+        corps: `<div class="statut"><i style="background:#f4c46b"></i>Version ${esc(r.version)}</div><p class="ligne-info">L’appli va se recharger avec la nouvelle version. Tes voyages et tes notes sont conservés.</p>`,
+        pied: `<button class="bouton ligne" id="mj-plus-tard">Plus tard</button><button class="bouton plein" id="mj-ok">Mettre à jour</button>`
+      });
+      document.getElementById('mj-ok').onclick = rechargerWeb;
+    }
     document.getElementById('mj-plus-tard').onclick = ui.fermer;
-    document.getElementById('mj-ok').onclick = () => {
-      if (natif()) { ui.fermer(); Od.ouvrirExterne(dispo.url); }
-      else rechargerWeb();
-    };
   }
 
   async function rechargerWeb() {
@@ -73,15 +107,14 @@
     setTimeout(go, 4000);
   }
 
-  /** Vérification demandée par l'utilisateur */
+  /** Bouton « Rechercher une mise à jour » */
   M.verifier = async bouton => {
     if (!navigator.onLine) return ui.toast('Pas de connexion : réessaie quand tu seras en ligne');
     if (bouton) { bouton.disabled = true; bouton.dataset.txt = bouton.innerHTML; bouton.textContent = 'Recherche…'; }
     try {
-      const r = await comparer();
-      if (r.maj) proposer(r);
-      else ui.toast(`Tu as la dernière version (${r.ici.version})`);
-      masquerBandeau(!r.maj);
+      const r = await chercher();
+      if (r.type === 'aucune') { ui.toast(`Tu as la dernière version (${Od.VERSION})`); masquerBandeau(); }
+      else proposer(r);
     } catch (e) {
       ui.toast('Recherche impossible : ' + e.message);
     } finally {
@@ -89,19 +122,24 @@
     }
   };
 
-  /* ---------- Vérification discrète au démarrage ---------- */
-  function bandeau(r) {
+  /* ---------- Au démarrage : recherche discrète ---------- */
+  function bandeau(txt, action, clic) {
     let b = document.getElementById('bandeau-maj');
-    if (!b) {
-      b = document.createElement('button'); b.id = 'bandeau-maj'; b.className = 'bandeau-maj';
-      document.getElementById('e-carte').prepend(b);
-    }
-    b.innerHTML = `${ico('etoile')}<span>Version ${esc(r.dispo.version)} disponible</span><b>Installer</b>`;
-    b.onclick = () => proposer(r);
+    if (!b) { b = document.createElement('button'); b.id = 'bandeau-maj'; b.className = 'bandeau-maj'; document.getElementById('e-carte').prepend(b); }
+    b.innerHTML = `${ico('etoile')}<span>${esc(txt)}</span><b>${esc(action)}</b>`;
+    b.onclick = clic;
   }
-  function masquerBandeau(oui) { const b = document.getElementById('bandeau-maj'); if (b && oui) b.remove(); }
+  function masquerBandeau() { const b = document.getElementById('bandeau-maj'); if (b) b.remove(); }
   setTimeout(async () => {
     if (!navigator.onLine) return;
-    try { const r = await comparer(); if (r.maj) bandeau(r); } catch {}
+    try {
+      const r = await chercher();
+      if (r.type === 'aucune') return;
+      if (r.type === 'paquet') {
+        // téléchargée en arrière-plan ; appliquée au prochain démarrage, ou tout de suite si on touche le bandeau
+        await preparerPaquet(r);
+        bandeau(`Version ${r.version} prête`, 'Redémarrer', () => LU().reload());
+      } else bandeau(`Version ${r.version} disponible`, 'Installer', () => proposer(r));
+    } catch {}
   }, 4000);
 })();

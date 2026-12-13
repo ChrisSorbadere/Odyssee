@@ -473,8 +473,9 @@
     return false;
   }
   const Cap = window.Capacitor;
-  if (Cap && Cap.isNativePlatform && Cap.isNativePlatform() && Cap.Plugins && Cap.Plugins.App) {
-    Cap.Plugins.App.addListener('backButton', () => { if (!retour()) Cap.Plugins.App.exitApp(); });
+  if (Od.natif()) {
+    const App = Od.plugin('App');
+    App.addListener('backButton', () => { if (!retour()) App.exitApp(); });
   }
 
   /* ---------- API pour les autres modules ---------- */
