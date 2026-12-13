@@ -1,7 +1,7 @@
 /* Odyssée — données : stockage, villes, pays, calculs */
 'use strict';
 const Od = window.Od = {};
-Od.VERSION = '0.5.0';
+Od.VERSION = '0.5.1';
 
 /* ---------- Utilitaires ---------- */
 Od.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -276,6 +276,12 @@ Od.bilan = voyages => {
   const prevus = new Set();
   voyages.filter(v => v.statut === 'prevu').forEach(v => Od.villesVoyage(v).forEach(c => { if (!pays.has(c.cc)) prevus.add(c.cc); }));
   return { villes, pays, prevus, km, kmMode, trajets, voyages: faits.length, pct: pays.size / Od.NB_PAYS_MONDE * 100 };
+};
+/** Statut déduit des dates : terminé → réalisé ; à venir ou en cours → prévu ; sans date → inchangé */
+Od.statutAuto = (debut, fin, statut) => {
+  if (!debut) return statut;
+  const auj = new Date().toISOString().slice(0, 10);
+  return Od.finPeriode(fin || debut) < auj ? 'fait' : 'prevu';
 };
 Od.annee = v => (v.debut || '').slice(0, 4);
 Od.resumeItineraire = v => v.etapes.map(e => e.n).join(' → ');

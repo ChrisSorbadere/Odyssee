@@ -1,5 +1,5 @@
 /* Odyssée — service worker : tout est disponible hors ligne */
-const CACHE_VERSION = 'odyssee-v0.5.0-1';
+const CACHE_VERSION = 'odyssee-v0.5.1-1';
 const FICHIERS = [
   './', './index.html', './manifest.json', './css/app.css', './capacitor.js',
   './js/donnees.js', './js/carte.js', './js/app.js', './js/notes.js', './js/liens.js', './js/maj.js', './js/coffre.js', './js/pays.js', './js/preparation.js', './js/avant.js', './js/valise.js', './js/reglages.js',

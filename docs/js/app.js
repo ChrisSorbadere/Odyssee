@@ -379,7 +379,7 @@
       ${it}
       <div class="ajouts-etape">${htmlAjouts()}</div>
       <label class="champ" style="margin-top:18px"><span>Titre</span><input type="text" id="ed-titre" value="${esc(ed.titre)}" placeholder="Automatique si vide" maxlength="80"></label>
-      <div class="champ"><span>Statut</span><div class="segment"><button data-ed="statut" data-v="fait" class="${ed.statut === 'fait' ? 'on' : ''}">Réalisé</button><button data-ed="statut" data-v="prevu" class="${ed.statut === 'prevu' ? 'on' : ''}">Prévu</button></div></div>
+      <div class="champ"><span>Statut <i id="ed-auto" style="font-style:normal;text-transform:none;letter-spacing:0">${ed.dates.debut ? '· déduit des dates' : ''}</i></span><div class="segment"><button data-ed="statut" data-v="fait" class="${ed.statut === 'fait' ? 'on' : ''}">Réalisé</button><button data-ed="statut" data-v="prevu" class="${ed.statut === 'prevu' ? 'on' : ''}">Prévu</button></div></div>
       ${blocDates('voyage', ed.dates.prec, [{ id: 'ed-debut', label: 'Départ (facultatif)', txt: ed.dates.debut }, { id: 'ed-fin', label: 'Retour', txt: ed.dates.fin }])}
       <div class="erreur" id="ed-erreur" role="alert"></div>`;
   }
@@ -396,6 +396,7 @@
       if (e.isTrusted !== false && Od.lireSaisieDate(t.value, t.dataset.datePrec) && f && !f.value) { f.value = t.value; ed.dates.fin = t.value; }
     }
     else if (t.id === 'ed-fin') { ed.dates.fin = t.value; ed.dates.prec = t.dataset.datePrec; }
+    if (t.id === 'ed-debut' || t.id === 'ed-fin') statutDepuisDates();
     else if (t.dataset.duree) ed.points[+t.dataset.duree].duree = t.value;
     else if (t.closest('.ville-champ')) {
       const ch = t.closest('.ville-champ');
@@ -411,6 +412,15 @@
     if (t.dataset.escale) { const p = ed.points[+t.dataset.escale]; p.escale = t.checked; if (t.checked) p.visite = false; garderPosition(rendreEditeur); }
     else if (t.dataset.visite) ed.points[+t.dataset.visite].visite = t.checked;
   });
+  /** met à jour Réalisé / Prévu dès que les dates sont lisibles */
+  function statutDepuisDates() {
+    const P = ed.dates.prec, d = Od.lireSaisieDate(ed.dates.debut, P), f = Od.lireSaisieDate(ed.dates.fin, P);
+    const i = $('#ed-auto');
+    if (!d) { if (i) i.textContent = ''; return; }
+    ed.statut = Od.statutAuto(d, f || d, ed.statut);
+    document.querySelectorAll('#f-corps [data-ed="statut"]').forEach(b => b.classList.toggle('on', b.dataset.v === ed.statut));
+    if (i) i.textContent = '· déduit des dates';
+  }
   function garderPosition(f) { const y = $('#f-corps').scrollTop; f(); $('#f-corps').scrollTop = y; }
   function ecrireChemin(ch, val) {
     const p = ch.split(':');
@@ -487,7 +497,14 @@
   $('#f-corps').addEventListener('click', e => {
     const b = e.target.closest('[data-ed]'); if (!b || !ed) return;
     const a = b.dataset.ed, k = +b.dataset.k, P = ed.points;
-    if (a === 'statut') ed.statut = b.dataset.v;
+    if (a === 'statut') {
+      ed.statut = b.dataset.v;
+      const d = Od.lireSaisieDate(ed.dates.debut, ed.dates.prec);
+      if (d && Od.statutAuto(d, Od.lireSaisieDate(ed.dates.fin, ed.dates.prec) || d, ed.statut) !== ed.statut) {
+        toast(ed.statut === 'fait' ? 'Les dates sont à venir : le voyage reste « prévu »' : 'Les dates sont passées : le voyage reste « réalisé »');
+        statutDepuisDates(); return;
+      }
+    }
     else if (a === 'mode') P[k].mode = b.dataset.m;
     else if (a === 'ajout') { const m = P.length >= 2 ? P[P.length - 2].mode : 'avion'; P[P.length - 1].mode = m; P.push(nouveauPoint(m)); }
     else if (a === 'retour') { P[P.length - 1].mode = P[0].mode; P.push({ ...nouveauPoint(P[0].mode), ville: { ...P[0].ville } }); }
@@ -529,7 +546,7 @@
     if (debut && fin && Od.finPeriode(fin) < Od.debutPeriode(debut)) return err('La date de retour est avant la date de départ.');
     const net = c => ({ n: c.n, cc: c.cc, lat: c.lat, lon: c.lon });
     const { etapes, trajets } = depuisPoints(pts.map(p => ({ ...p, ville: net(p.ville) })));
-    const v = { id: edOrig ? edOrig.id : Od.id(), statut: ed.statut, debut: debut || '', fin: fin || debut || '', etapes, trajets };
+    const v = { id: edOrig ? edOrig.id : Od.id(), statut: Od.statutAuto(debut, fin || debut, ed.statut), debut: debut || '', fin: fin || debut || '', etapes, trajets };
     v.titre = (ed.titre || '').trim() || titreAuto(v);
     if (edOrig && edOrig.demo) v.demo = true;
     if (edOrig) for (const k of ['valise', 'reservations', 'depenses', 'budget', 'avant', 'avantPerso']) if (edOrig[k]) v[k] = edOrig[k];
@@ -570,6 +587,10 @@
     nav(); boutonsCarte();
     const [v, r] = await Promise.all([Od.lire('voyages', []), Od.lire('reglages', null), Od.chargerNomsPays()]);
     voyages = Array.isArray(v) ? v : [];
+    // statut recalculé d'après les dates (un voyage à venir ne peut pas être « réalisé », et inversement)
+    let corrige = false;
+    for (const x of voyages) { const s = Od.statutAuto(x.debut, x.fin, x.statut); if (s !== x.statut) { x.statut = s; corrige = true; } }
+    if (corrige) sauver();
     if (r) reglages = { ...reglages, ...r, filtres: { annee: '', statut: '', modes: [], ...(r.filtres || {}) } };
     await Od.Carte.init($('#carte'), { pays: fichePays, ville: ficheVille });
     Od.Carte.setVue(reglages.vue); majBoutonVue();

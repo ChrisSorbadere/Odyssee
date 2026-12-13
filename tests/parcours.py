@@ -277,6 +277,23 @@ with sync_playwright() as p:
     ok('1/16' in pg.inner_text('#f-corps'), 'avant de partir : 1/16 après une case cochée et un ajout')
     pg.click('#f-fermer'); pg.wait_for_timeout(300)
 
+    # --- Statut déduit des dates ---
+    pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
+    pg.click('#b-nouveau'); pg.wait_for_timeout(400)
+    V(0).fill('Saragosse'); pg.wait_for_timeout(300); V(1).fill('Punta Cana'); pg.wait_for_timeout(300); pg.click('#ed-titre'); pg.wait_for_timeout(600)
+    pg.locator('#ed-debut').press_sequentially('28122027'); pg.wait_for_timeout(200)
+    ok(pg.locator('[data-ed=statut][data-v=prevu].on').count() == 1, 'date à venir : statut passe tout seul à « Prévu »')
+    pg.click('[data-ed=statut][data-v=fait]'); pg.wait_for_timeout(200)
+    ok(pg.locator('[data-ed=statut][data-v=prevu].on').count() == 1, 'clic sur « Réalisé » refusé pour une date à venir')
+    pg.click('#ed-ok'); pg.wait_for_timeout(700)
+    ok('Prévu' in pg.inner_text('#f-corps') and 'Avant de partir' in pg.inner_text('#f-corps').replace('AVANT DE PARTIR', 'Avant de partir'), 'voyage à venir enregistré « Prévu », préparatifs accessibles')
+    vid = pg.evaluate("Od.ui.voyages().find(v => v.titre.includes('Punta')).id")
+    pg.evaluate(f"""() => new Promise(o => {{ const r = indexedDB.open('odyssee'); r.onsuccess = () => {{ const s = r.result.transaction('kv', 'readwrite').objectStore('kv'); const q = s.get('voyages'); q.onsuccess = () => {{ const l = q.result; l.find(v => v.id === '{vid}').statut = 'fait'; s.put(l, 'voyages').onsuccess = o; }}; }}; }})""")
+    pg.reload(); pg.wait_for_timeout(1200)
+    ok(pg.evaluate(f"Od.ui.voyages().find(v => v.id === '{vid}').statut") == 'prevu', 'voyage futur enregistré « réalisé » : corrigé au démarrage')
+    pg.evaluate(f"""() => {{ const l = Od.ui.voyages(); const i = l.findIndex(v => v.id === '{vid}'); l.splice(i, 1); Od.ui.sauverVoyages(); }}""")
+    pg.wait_for_timeout(300)
+
     # --- Réservations et budget ---
     pg.route('https://api.frankfurter.dev/**', lambda r: r.fulfill(status=200, content_type='application/json', body='{"base":"EUR","date":"2026-12-11","rates":{"USD":1.1,"GBP":0.85}}', headers={'access-control-allow-origin': '*'}))
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
@@ -357,7 +374,7 @@ with sync_playwright() as p:
     # --- Mise à jour ---
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
-    ok('dernière version (0.5.0)' in pg.inner_text('#toast'), f"web : déjà à jour → {pg.inner_text('#toast')}")
+    ok('dernière version (0.5.1)' in pg.inner_text('#toast'), f"web : déjà à jour → {pg.inner_text('#toast')}")
     pg.route('**/version.json*', lambda r: r.fulfill(status=200, content_type='application/json', body='{"version":"0.6.0","natif":7}', headers={'access-control-allow-origin': '*'}))
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
     ok('0.6.0' in pg.inner_text('#f-corps'), 'web : nouvelle version proposée')
