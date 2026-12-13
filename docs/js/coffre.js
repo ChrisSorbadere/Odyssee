@@ -112,7 +112,7 @@
   /* ---------- Empreinte (APK) ---------- */
   const NB = () => Od.plugin('NativeBiometric');
   C.empreintePossible = async () => {
-    if (!Od.natif()) return false;
+    if (!Od.pluginDispo('NativeBiometric')) return false;
     try { const r = await NB().isAvailable(); return !!r.isAvailable; } catch { return false; }
   };
   C.activerEmpreinte = async mdp => {

@@ -28,6 +28,7 @@
     return c;
   }
   async function livrer(nom, texte) {
+    if (Od.natif() && !(Od.pluginDispo('Filesystem') && Od.pluginDispo('Share'))) { montrerTexte(texte); return 'texte'; }
     if (Od.natif()) {
       const FS = Od.plugin('Filesystem'), SH = Od.plugin('Share');
       const r = await FS.writeFile({ path: nom, data: texte, directory: 'CACHE', encoding: 'utf8' });
@@ -37,6 +38,27 @@
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([texte], { type: 'application/json' })); a.download = nom;
     document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+
+  /** APK sans les modules fichiers/partage : la sauvegarde est donnée sous forme de texte à copier */
+  function montrerTexte(texte) {
+    const ko = Math.ceil(texte.length / 1024);
+    ui.ouvrir({
+      titre: 'Sauvegarde prête',
+      corps: `<p class="ligne-info">Copie ce texte (${ko} Ko) et envoie-le-toi : e-mail, WhatsApp, Google Keep… Pour restaurer, tu colleras ce même texte dans « Restaurer une sauvegarde ». Il est chiffré : sans ton mot de passe, il est illisible.</p>
+        <textarea class="saisie zone" id="st-txt" rows="6" readonly>${esc(texte)}</textarea>
+        <div class="col-boutons" style="margin-top:10px"><button class="bouton plein" id="st-copier">${ico('copier')}Copier le texte</button>
+        ${texte.length < 150000 ? `<button class="bouton ligne" id="st-mail">Envoyer par e-mail</button>` : ''}</div>
+        <p class="ligne-info" style="margin-top:12px">Si « Copier » ne marche pas : appui long dans le texte › Tout sélectionner › Copier.</p>`
+    });
+    $('#st-copier').onclick = async () => {
+      const t = $('#st-txt');
+      let ok = false;
+      try { await navigator.clipboard.writeText(texte); ok = true; } catch {}
+      if (!ok) { t.removeAttribute('readonly'); t.focus(); t.select(); try { ok = document.execCommand('copy'); } catch {} t.setAttribute('readonly', ''); }
+      ui.toast(ok ? 'Sauvegarde copiée : colle-la dans un e-mail ou un message à toi-même' : 'Copie impossible : sélectionne le texte à la main');
+    };
+    if ($('#st-mail')) $('#st-mail').onclick = () => { location.href = 'mailto:?subject=' + encodeURIComponent('Sauvegarde Odyssée ' + new Date().toLocaleDateString('fr-FR')) + '&body=' + encodeURIComponent(texte); };
   }
 
   function exporter() {
@@ -57,9 +79,9 @@
       try {
         const txt = await fabriquer(a);
         const j = new Date().toISOString().slice(0, 10);
-        await livrer(`odyssee-sauvegarde-${j}.json`, txt);
+        const mode = await livrer(`odyssee-sauvegarde-${j}.json`, txt);
         await Od.ecrire('derniere-sauvegarde', Date.now());
-        ui.fermer(); ui.toast('Sauvegarde prête');
+        if (mode !== 'texte') { ui.fermer(); ui.toast('Sauvegarde prête'); }
       } catch (e) { b.disabled = false; b.textContent = 'Exporter'; err('Échec : ' + (e.message || e)); }
     };
   }
@@ -68,7 +90,8 @@
       titre: 'Restaurer une sauvegarde',
       corps: `<p class="ligne-info"><b>Attention</b> : le contenu actuel de l’appli sera remplacé par celui de la sauvegarde.</p>
         <label class="bouton ligne" style="width:100%">${ico('document')}<span id="rs-nom">Choisir le fichier</span><input type="file" id="rs-fic" accept=".json,application/json,*/*" hidden></label>
-        <label class="champ" style="margin-top:14px"><span>Mot de passe de la sauvegarde</span><input type="password" class="saisie" id="rs-mdp" autocomplete="off"></label>
+        <label class="champ" style="margin-top:14px"><span>… ou colle ici le texte de la sauvegarde</span><textarea class="saisie zone" id="rs-txt" rows="3" placeholder="{&quot;format&quot;:&quot;odyssee-sauvegarde&quot;…"></textarea></label>
+        <label class="champ"><span>Mot de passe de la sauvegarde</span><input type="password" class="saisie" id="rs-mdp" autocomplete="off"></label>
         <div class="erreur" id="rs-err" role="alert"></div>`,
       pied: `<button class="bouton ligne" id="rs-non">Annuler</button><button class="bouton danger" id="rs-ok">Restaurer</button>`
     });
@@ -77,7 +100,9 @@
     $('#rs-non').onclick = R.ouvrir;
     $('#rs-ok').onclick = async () => {
       const err = t => ($('#rs-err').textContent = t);
-      if (!texte) return err('Choisis d’abord le fichier de sauvegarde.');
+      const colle = $('#rs-txt').value.trim();
+      if (colle) texte = colle;
+      if (!texte) return err('Choisis le fichier de sauvegarde, ou colle son texte.');
       const b = $('#rs-ok'); b.disabled = true; b.textContent = 'Vérification…';
       try {
         const c = await lire(texte, $('#rs-mdp').value);
@@ -152,6 +177,7 @@
         <div class="section-titre" style="margin-top:4px">Sauvegarde</div>
         <p class="ligne-info">${der ? `Dernière sauvegarde : ${new Date(der).toLocaleDateString('fr-FR')}.` : 'Aucune sauvegarde pour l’instant.'} La désinstallation de l’appli efface toutes les données : garde une sauvegarde récente.</p>
         <div class="col-boutons"><button class="bouton plein" id="rg-exp">${ico('document')}Exporter une sauvegarde chiffrée</button><button class="bouton ligne" id="rg-imp">Restaurer une sauvegarde</button></div>
+        ${Od.natif() && !Od.pluginDispo('NativeBiometric') ? `<div class="bandeau"><span>L’empreinte et l’envoi de fichier demandent la version complète de l’APK. Avant de l’installer, exporte une sauvegarde.</span></div>` : ''}
         <div class="section-titre">Coffre-fort</div>
         <div class="champ"><span>Verrouillage automatique</span><div class="chips">${opt('verrou', 0, 'En quittant l’appli', +rc.verrou === 0)}${[1, 2, 5, 15].map(m => opt('verrou', m, m + ' min', +rc.verrou === m)).join('')}</div></div>
         <div class="champ"><span>Prévenir avant expiration</span><div class="chips">${[3, 6, 9, 12].map(m => opt('alerte', m, m + ' mois', +rc.alerte === m)).join('')}</div></div>
