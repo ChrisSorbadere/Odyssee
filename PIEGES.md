@@ -10,3 +10,4 @@
 - [2026-12-13] Les données hors ligne (pays, villes) sont générées par `tools/build-data.mjs` — Faire plutôt : modifier le script, pas les fichiers de `docs/data/`.
 
 ## Pièges rencontrés
+- [2026-12-13] Build APK en échec « 429 Too Many Requests » sur repo.maven.apache.org : erreur passagère du serveur Maven, pas du code — relancer le workflow suffit.
