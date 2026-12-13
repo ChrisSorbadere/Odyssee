@@ -220,3 +220,10 @@ a.lien:active{background:var(--c-surface-2)}
 .bandeau-maj{position:absolute;z-index:6;top:calc(var(--haut) + 6px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:8px 14px;min-height:40px;border-radius:20px;background:var(--c-surface-2);border:1px solid #f4c46b66;color:var(--c-texte);font-size:var(--t-2);box-shadow:var(--ombre);white-space:nowrap}
 .bandeau-maj svg.i{width:16px;height:16px;color:var(--c-accent)}
 .bandeau-maj b{color:var(--c-accent);font-weight:600}
+
+/* Escales : tronçons et ordre */
+.ed-label{font-size:var(--t-1);letter-spacing:1.5px;color:var(--c-texte-2);text-transform:uppercase;margin:10px 0 6px}
+.ed-label sup{font-size:8px}
+.ed-tete-escale{display:flex;align-items:center;gap:2px;margin-bottom:6px}
+.ed-tete-escale span{flex:1;font-size:var(--t-1);letter-spacing:1.5px;color:var(--c-accent);text-transform:uppercase}
+.iti .t .esc{padding:2px 0 2px 22px;color:var(--c-texte)}

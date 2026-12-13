@@ -1,7 +1,7 @@
 /* Odyssée — données : stockage, villes, pays, calculs */
 'use strict';
 const Od = window.Od = {};
-Od.VERSION = '0.2.2';
+Od.VERSION = '0.2.3';
 
 /* ---------- Utilitaires ---------- */
 Od.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -202,6 +202,14 @@ Od.distance = (a, b) => {
 Od.cleVille = v => `${v.n}|${v.cc}`;
 /** Points d'un trajet i (étape, escales…, étape) */
 Od.pointsTrajet = (v, i) => [v.etapes[i], ...((v.trajets[i] && v.trajets[i].escales) || []).map(e => e.ville), v.etapes[i + 1]].filter(Boolean);
+/** Tronçons d'un trajet : chaque escale peut avoir son propre transport pour la suite (escale.mode) */
+Od.segmentsTrajet = (v, i) => {
+  const t = v.trajets[i]; if (!t) return [];
+  const pts = Od.pointsTrajet(v, i), es = t.escales || [], segs = [];
+  for (let j = 1; j < pts.length; j++) segs.push({ de: pts[j - 1], a: pts[j], mode: j === 1 ? t.mode : (es[j - 2] && es[j - 2].mode) || t.mode });
+  return segs;
+};
+Od.modesTrajet = t => [t.mode, ...(t.escales || []).map(e => e.mode || t.mode)];
 Od.kmVoyage = v => v.trajets.reduce((s, t, i) => { const p = Od.pointsTrajet(v, i); for (let j = 1; j < p.length; j++) s += Od.distance(p[j - 1], p[j]); return s; }, 0);
 /** Villes d'un voyage comptées comme visitées (étapes + escales cochées) */
 Od.villesVoyage = v => {
@@ -217,9 +225,8 @@ Od.bilan = voyages => {
   for (const v of faits) {
     for (const c of Od.villesVoyage(v)) { villes.set(Od.cleVille(c), c); pays.add(c.cc); }
     v.trajets.forEach((t, i) => {
-      const p = Od.pointsTrajet(v, i); let d = 0;
-      for (let j = 1; j < p.length; j++) d += Od.distance(p[j - 1], p[j]);
-      km += d; trajets++; kmMode[t.mode] = (kmMode[t.mode] || 0) + d;
+      for (const s of Od.segmentsTrajet(v, i)) { const d = Od.distance(s.de, s.a); km += d; kmMode[s.mode] = (kmMode[s.mode] || 0) + d; }
+      trajets++;
     });
   }
   const prevus = new Set();

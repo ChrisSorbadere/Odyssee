@@ -71,7 +71,7 @@
   function filtrer(l) {
     const f = reglages.filtres;
     return l.filter(v => (!f.annee || Od.annee(v) === f.annee) && (!f.statut || v.statut === f.statut)
-      && (!f.modes.length || v.trajets.some(t => f.modes.includes(t.mode))));
+      && (!f.modes.length || v.trajets.some(t => Od.modesTrajet(t).some(m => f.modes.includes(m)))));
   }
 
   /* ---------- Carte ---------- */
@@ -163,7 +163,7 @@
 
   /* ---------- Liste des voyages ---------- */
   function ligneVoyage(v) {
-    const modes = [...new Set(v.trajets.map(t => t.mode))];
+    const modes = [...new Set(v.trajets.flatMap(Od.modesTrajet))];
     const via = v.trajets.flatMap(t => (t.escales || []).map(e => e.ville?.n)).filter(Boolean);
     return `<button class="voyage" data-voyage="${v.id}"><div class="txt"><div class="t">${esc(v.titre)}</div>
       <div class="p">${esc(Od.resumeItineraire(v))}${via.length ? ' · via ' + esc(via.join(', ')) : ''}</div>
@@ -207,9 +207,9 @@
       h += `<div class="e"><span class="pt"></span><b>${esc(e.n)}</b><span>${esc(Od.nomPays(e.cc))}</span></div>`;
       const t = v.trajets[i];
       if (t) {
-        const p = Od.pointsTrajet(v, i); let d = 0; for (let j = 1; j < p.length; j++) d += Od.distance(p[j - 1], p[j]);
-        h += `<div class="t"><div class="m"><span style="color:${Od.COUL_NUIT[t.mode]}">${ico(t.mode)}</span>${Od.NOM_MODE[t.mode]} · <span class="num">${Od.nombre(d)} km</span></div>
-          ${(t.escales || []).map(s => `<div>escale à ${esc(s.ville.n)}${s.duree ? ' (' + esc(s.duree) + ')' : ''}${s.compte ? ' · visitée' : ''}</div>`).join('')}</div>`;
+        const segs = Od.segmentsTrajet(v, i), es = t.escales || [];
+        const ligneSeg = s => `<div class="m"><span style="color:${Od.COUL_NUIT[s.mode]}">${ico(s.mode)}</span>${Od.NOM_MODE[s.mode]} · <span class="num">${Od.nombre(Od.distance(s.de, s.a))} km</span></div>`;
+        h += `<div class="t">${segs.map((s, j) => ligneSeg(s) + (es[j] ? `<div class="esc">escale à ${esc(es[j].ville.n)}${es[j].duree ? ' (' + esc(es[j].duree) + ')' : ''}${es[j].compte ? ' · visitée' : ''}</div>` : '')).join('')}</div>`;
       }
     });
     return h + '</div>';
@@ -327,9 +327,16 @@
       it += `<div class="ed-etape"><div class="ed-ligne">${champVille('e:' + i, e, i === 0 ? 'Ville de départ' : i === n - 1 ? 'Ville d’arrivée' : 'Étape')}${n > 2 ? `<button class="mini" data-ed="suppr-etape" data-i="${i}" aria-label="Retirer l'étape">${ico('x')}</button>` : ''}</div></div>`;
       const t = ed.trajets[i];
       if (t) {
-        it += `<div class="ed-trajet"><div class="chips">${Od.MODES.map(m => `<button class="chip ${t.mode === m ? 'on' : ''}" style="--chip:${Od.COUL_NUIT[m]}" data-ed="mode" data-i="${i}" data-m="${m}" aria-label="${Od.NOM_MODE[m]}">${ico(m)}${t.mode === m ? Od.NOM_MODE[m] : ''}</button>`).join('')}</div>
-          ${t.escales.map((s, j) => `<div class="ed-escale"><div class="ed-ligne">${champVille(`s:${i}:${j}`, s.ville, 'Ville d’escale')}<button class="mini" data-ed="suppr-escale" data-i="${i}" data-j="${j}" aria-label="Retirer l'escale">${ico('x')}</button></div>
-            <div class="opts"><input type="text" placeholder="Durée (ex. 2 h)" value="${esc(s.duree)}" data-duree="${i}:${j}" aria-label="Durée de l'escale"><label class="case"><input type="checkbox" ${s.compte ? 'checked' : ''} data-compte="${i}:${j}">Ville visitée</label></div></div>`).join('')}
+        const puces = (actif, attrs) => `<div class="chips">${Od.MODES.map(m => `<button class="chip ${actif === m ? 'on' : ''}" style="--chip:${Od.COUL_NUIT[m]}" ${attrs} data-m="${m}" aria-label="${Od.NOM_MODE[m]}">${ico(m)}${actif === m ? Od.NOM_MODE[m] : ''}</button>`).join('')}</div>`;
+        const ne = t.escales.length;
+        it += `<div class="ed-trajet">${ne ? '<div class="ed-label">Jusqu’à la 1<sup>re</sup> escale</div>' : ''}${puces(t.mode, `data-ed="mode" data-i="${i}"`)}
+          ${t.escales.map((s, j) => `<div class="ed-escale"><div class="ed-tete-escale"><span>Escale ${j + 1}</span>
+              <button class="mini" data-ed="escale-haut" data-i="${i}" data-j="${j}" ${j === 0 ? 'disabled' : ''} aria-label="Monter l'escale">${ico('fleche_haut')}</button>
+              <button class="mini" data-ed="escale-bas" data-i="${i}" data-j="${j}" ${j === ne - 1 ? 'disabled' : ''} aria-label="Descendre l'escale">${ico('fleche_bas')}</button>
+              <button class="mini" data-ed="suppr-escale" data-i="${i}" data-j="${j}" aria-label="Retirer l'escale">${ico('x')}</button></div>
+            ${champVille(`s:${i}:${j}`, s.ville, 'Ville d’escale')}
+            <div class="opts"><input type="text" placeholder="Durée (ex. 2 h)" value="${esc(s.duree)}" data-duree="${i}:${j}" aria-label="Durée de l'escale"><label class="case"><input type="checkbox" ${s.compte ? 'checked' : ''} data-compte="${i}:${j}">Ville visitée</label></div>
+            <div class="ed-label">Puis ${j === ne - 1 ? 'jusqu’à l’étape suivante' : 'jusqu’à l’escale ' + (j + 2)}</div>${puces(s.mode || t.mode, `data-ed="mode-escale" data-i="${i}" data-j="${j}"`)}</div>`).join('')}
           <button class="lien-ajout" data-ed="escale" data-i="${i}">${ico('plus')}Ajouter une escale</button></div>`;
       }
     });
@@ -403,7 +410,12 @@
     const a = b.dataset.ed, i = +b.dataset.i;
     if (a === 'statut') ed.statut = b.dataset.v;
     else if (a === 'mode') ed.trajets[i].mode = b.dataset.m;
-    else if (a === 'escale') ed.trajets[i].escales.push({ ville: null, duree: '', compte: false });
+    else if (a === 'escale') { const tr = ed.trajets[i], der = tr.escales[tr.escales.length - 1]; tr.escales.push({ ville: null, duree: '', compte: false, mode: (der && der.mode) || tr.mode }); }
+    else if (a === 'mode-escale') ed.trajets[i].escales[+b.dataset.j].mode = b.dataset.m;
+    else if (a === 'escale-haut' || a === 'escale-bas') {
+      const es = ed.trajets[i].escales, j = +b.dataset.j, k = a === 'escale-haut' ? j - 1 : j + 1;
+      if (k >= 0 && k < es.length) [es[j], es[k]] = [es[k], es[j]];
+    }
     else if (a === 'suppr-escale') ed.trajets[i].escales.splice(+b.dataset.j, 1);
     else if (a === 'etape') { ed.etapes.push(null); ed.trajets.push({ mode: ed.trajets[ed.trajets.length - 1]?.mode || 'avion', escales: [] }); }
     else if (a === 'suppr-etape') { ed.etapes.splice(i, 1); ed.trajets.splice(Math.min(i, ed.trajets.length - 1), 1); }
@@ -432,7 +444,7 @@
     const v = {
       id: edOrig ? edOrig.id : Od.id(), statut: ed.statut, debut, fin: fin || debut,
       etapes: ed.etapes.map(net),
-      trajets: ed.trajets.map(t => ({ mode: t.mode, escales: t.escales.map(s => ({ ville: net(s.ville), duree: s.duree.trim(), compte: !!s.compte })) }))
+      trajets: ed.trajets.map(t => ({ mode: t.mode, escales: t.escales.map(s => ({ ville: net(s.ville), duree: (s.duree || '').trim(), compte: !!s.compte, mode: s.mode || t.mode })) }))
     };
     v.titre = ed.titre.trim() || titreAuto(v);
     if (edOrig && edOrig.demo) v.demo = true;

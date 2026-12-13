@@ -199,8 +199,9 @@
     for (const v of voyages) {
       const prevu = v.statut === 'prevu';
       v.trajets.forEach((t, i) => {
-        if (!garde(t.mode)) return;
-        trajets.push({ mode: t.mode, prevu, points: Od.pointsTrajet(v, i) });
+        const segs = Od.segmentsTrajet(v, i).filter(s => garde(s.mode));
+        if (!segs.length) return;
+        segs.forEach(s => trajets.push({ mode: s.mode, prevu, points: [s.de, s.a] }));
         ajouteVille(v.etapes[i], prevu); ajouteVille(v.etapes[i + 1], prevu);
         (t.escales || []).forEach(e => { if (e.compte) ajouteVille(e.ville, prevu); else escales.set(Od.cleVille(e.ville), e.ville); });
       });
