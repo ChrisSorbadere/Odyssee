@@ -8,7 +8,8 @@
   const { esc, ico } = Od;
   const ui = Od.ui;
   const DEPOT = 'ChrisSorbadere/Odyssee';
-  const PAGES = 'https://chrissorbadere.github.io/Odyssee/';
+  // fichier de version lu directement dans le dépôt : ne dépend pas du réglage GitHub Pages
+  const VERSION_DEPOT = `https://raw.githubusercontent.com/${DEPOT}/main/docs/version.json`;
   const M = Od.Maj = {};
   const natif = Od.natif;
   const LU = () => Od.plugin('LiveUpdate');
@@ -26,7 +27,7 @@
     try { const i = await Od.plugin('App').getInfo(); return +i.build || 0; } catch { return 0; }
   }
   async function versionPubliee() {
-    const r = await fetch((natif() ? PAGES : './') + 'version.json?t=' + Date.now(), { cache: 'no-store' });
+    const r = await fetch(natif() ? VERSION_DEPOT : './version.json?t=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) throw new Error('site injoignable (' + r.status + ')');
     const j = await r.json();
     return { version: String(j.version), natif: +j.natif || 0 };
