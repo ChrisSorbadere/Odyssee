@@ -207,3 +207,11 @@ a.lien:active{background:var(--c-surface-2)}
 .lien.orga{padding-right:4px;gap:4px}
 .lien.orga .lien-ini{margin-right:8px}
 .mini:disabled{opacity:.25}
+
+/* Champ de date */
+.date-champ{position:relative}
+.date-champ input[type=text]{width:100%;min-height:46px;padding:0 44px 0 var(--esp-3);border-radius:var(--rayon-s);background:var(--c-fond);border:1px solid var(--c-bordure);outline:none;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+.date-champ input[type=text]:focus{border-color:#f4c46b88}
+.date-champ .cal{position:absolute;right:3px;top:3px;color:var(--c-texte-2)}
+.date-natif{position:absolute;right:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
+.date-champ .cal[hidden]{display:none}

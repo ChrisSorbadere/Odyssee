@@ -92,7 +92,7 @@
       return;
     }
     const auj = new Date().toISOString().slice(0, 10);
-    const prochain = voyages.filter(v => v.statut === 'prevu' && (v.fin || v.debut) >= auj).sort((a, b) => a.debut.localeCompare(b.debut))[0];
+    const prochain = voyages.filter(v => v.statut === 'prevu' && Od.finPeriode(v.fin || v.debut) >= auj).sort((a, b) => a.debut.localeCompare(b.debut))[0];
     if (prochain) {
       const dest = prochain.etapes[prochain.etapes.length - 1].n === prochain.etapes[0].n && prochain.etapes.length > 2 ? prochain.etapes[1] : prochain.etapes[prochain.etapes.length - 1];
       z.innerHTML = `<button class="carte-info" data-voyage="${prochain.id}"><div class="ic">${ico(prochain.trajets[0]?.mode || 'avion')}</div><div><div class="k">Prochain départ</div><div class="v">${esc(prochain.titre || dest.n)}</div><div class="d">${esc(Od.date(prochain.debut))} · ${esc(Od.dans(prochain.debut))}</div></div></button>`;
@@ -258,12 +258,57 @@
     });
   }
 
+  /* ---------- Champ de dates (clavier + calendrier, précision jour / mois / année) ---------- */
+  const PH_DATE = { jour: 'JJ/MM/AAAA', mois: 'MM/AAAA', annee: 'AAAA' };
+  function blocDates(groupe, prec, champs) {
+    const seg = [['jour', 'Jour précis'], ['mois', 'Mois'], ['annee', 'Année']].map(([v, t]) => `<button type="button" data-prec="${v}" class="${prec === v ? 'on' : ''}">${t}</button>`).join('');
+    return `<div class="champ"><span>Dates connues</span><div class="segment" data-groupe-dates="${groupe}">${seg}</div></div>
+      <div class="${champs.length > 1 ? 'deux' : ''}">${champs.map(c => `<label class="champ"><span>${c.label}</span><div class="date-champ">
+        <input type="text" inputmode="numeric" autocomplete="off" id="${c.id}" data-date-prec="${prec}" data-groupe="${groupe}" placeholder="${PH_DATE[prec]}" value="${esc(c.txt)}">
+        <button type="button" class="mini cal" data-cal="${c.id}" ${prec !== 'jour' ? 'hidden' : ''} aria-label="Choisir dans le calendrier">${ico('calendrier')}</button>
+        <input type="date" class="date-natif" data-pour="${c.id}" tabindex="-1" aria-hidden="true"></div></label>`).join('')}</div>`;
+  }
+  const declencher = el => el.dispatchEvent(new Event('input', { bubbles: true }));
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (t.dataset && t.dataset.datePrec) { const v = Od.masqueDate(t.value, t.dataset.datePrec); if (v !== t.value) t.value = v; }
+  }, true);
+  document.addEventListener('click', e => {
+    const p = e.target.closest('[data-groupe-dates] [data-prec]');
+    if (p) {
+      const seg = p.parentNode, g = seg.dataset.groupeDates, nv = p.dataset.prec;
+      seg.querySelectorAll('[data-prec]').forEach(b => b.classList.toggle('on', b === p));
+      document.querySelectorAll(`input[data-groupe="${g}"]`).forEach(i => {
+        const iso = Od.lireSaisieDate(i.value, i.dataset.datePrec);
+        i.dataset.datePrec = nv; i.placeholder = PH_DATE[nv];
+        i.value = iso ? Od.saisieDepuisIso(Od.versPrecision(iso, nv), nv) : (nv === 'annee' ? (i.value.match(/\d{4}$/) || [''])[0] : '');
+        const c = document.querySelector(`[data-cal="${i.id}"]`); if (c) c.hidden = nv !== 'jour';
+        declencher(i);
+      });
+      return;
+    }
+    const c = e.target.closest('[data-cal]');
+    if (c) {
+      const n = document.querySelector(`[data-pour="${c.dataset.cal}"]`), champ = document.getElementById(c.dataset.cal);
+      const iso = Od.lireSaisieDate(champ.value, 'jour'); n.value = iso || '';
+      try { n.showPicker(); } catch { n.click(); }
+    }
+  }, true);
+  document.addEventListener('change', e => {
+    const n = e.target;
+    if (!n.classList || !n.classList.contains('date-natif') || !n.value) return;
+    const champ = document.getElementById(n.dataset.pour);
+    champ.value = Od.saisieDepuisIso(n.value, 'jour'); declencher(champ);
+  });
+
   /* ---------- Éditeur de voyage ---------- */
   let ed = null, edOrig = null;
   const villeOk = v => v && typeof v.lat === 'number';
   function editeur(v) {
     edOrig = v;
     ed = v ? JSON.parse(JSON.stringify(v)) : { titre: '', statut: 'fait', debut: '', fin: '', etapes: [null, null], trajets: [{ mode: 'avion', escales: [] }] };
+    const prec = Od.precision(ed.debut) || 'jour';
+    ed.dates = { prec, debut: Od.saisieDepuisIso(ed.debut, prec), fin: Od.saisieDepuisIso(ed.fin, prec) };
     ouvrir({ titre: v ? 'Modifier le voyage' : 'Nouveau voyage', corps: '', pleine: true, pied: `<button class="bouton ligne" id="ed-annuler">Annuler</button><button class="bouton plein" id="ed-ok">Enregistrer</button>` });
     rendreEditeur();
     $('#ed-annuler').onclick = () => (edOrig ? detailVoyage(edOrig.id) : fermer());
@@ -290,7 +335,7 @@
     corps.innerHTML = `
       <label class="champ"><span>Titre</span><input type="text" id="ed-titre" value="${esc(ed.titre)}" placeholder="Automatique si vide" maxlength="80"></label>
       <div class="champ"><span>Statut</span><div class="segment"><button data-ed="statut" data-v="fait" class="${ed.statut === 'fait' ? 'on' : ''}">Réalisé</button><button data-ed="statut" data-v="prevu" class="${ed.statut === 'prevu' ? 'on' : ''}">Prévu</button></div></div>
-      <div class="deux"><label class="champ"><span>Départ</span><input type="date" id="ed-debut" value="${esc(ed.debut)}"></label><label class="champ"><span>Retour</span><input type="date" id="ed-fin" value="${esc(ed.fin)}"></label></div>
+      ${blocDates('voyage', ed.dates.prec, [{ id: 'ed-debut', label: 'Départ', txt: ed.dates.debut }, { id: 'ed-fin', label: 'Retour', txt: ed.dates.fin }])}
       <div class="champ"><span>Itinéraire</span></div>
       ${it}
       <button class="lien-ajout" data-ed="etape" style="margin-left:28px">${ico('plus')}Ajouter une étape</button>
@@ -303,8 +348,12 @@
     const t = e.target;
     const er = $('#ed-erreur'); if (er) er.textContent = '';
     if (t.id === 'ed-titre') ed.titre = t.value;
-    else if (t.id === 'ed-debut') { ed.debut = t.value; if (!ed.fin || ed.fin < ed.debut) { ed.fin = ed.debut; $('#ed-fin').value = ed.fin; } }
-    else if (t.id === 'ed-fin') ed.fin = t.value;
+    else if (t.id === 'ed-debut') {
+      ed.dates.debut = t.value; ed.dates.prec = t.dataset.datePrec;
+      const f = $('#ed-fin');
+      if (e.isTrusted !== false && Od.lireSaisieDate(t.value, t.dataset.datePrec) && f && !f.value) { f.value = t.value; ed.dates.fin = t.value; }
+    }
+    else if (t.id === 'ed-fin') { ed.dates.fin = t.value; ed.dates.prec = t.dataset.datePrec; }
     else if (t.dataset.duree) { const [i, j] = t.dataset.duree.split(':'); ed.trajets[i].escales[j].duree = t.value; }
     else if (t.dataset.compte) { const [i, j] = t.dataset.compte.split(':'); ed.trajets[i].escales[j].compte = t.checked; }
     else if (t.closest('.ville-champ')) {
@@ -372,11 +421,15 @@
     if (!ed.etapes.every(villeOk)) return err('Choisis chaque ville dans la liste proposée (départ, étapes et arrivée).');
     if (!ed.trajets.every(t => t.escales.every(s => villeOk(s.ville)))) return err('Choisis la ville de chaque escale dans la liste, ou retire l’escale.');
     for (let i = 1; i < ed.etapes.length; i++) if (Od.cleVille(ed.etapes[i]) === Od.cleVille(ed.etapes[i - 1])) return err('Deux étapes qui se suivent ne peuvent pas être la même ville.');
-    if (!ed.debut) return err('Indique au moins la date de départ (approximative si besoin).');
-    if (ed.fin && ed.fin < ed.debut) return err('La date de retour est avant la date de départ.');
+    const P = ed.dates.prec, FMT = PH_DATE[P];
+    const debut = Od.lireSaisieDate(ed.dates.debut, P), fin = Od.lireSaisieDate(ed.dates.fin, P);
+    if (debut === '') return err('Indique au moins la date de départ. Pour un voyage ancien, choisis « Mois » ou « Année ».');
+    if (debut === null) return err(`Date de départ incomplète ou impossible (format ${FMT}).`);
+    if (fin === null) return err(`Date de retour incomplète ou impossible (format ${FMT}).`);
+    if (fin && Od.finPeriode(fin) < Od.debutPeriode(debut)) return err('La date de retour est avant la date de départ.');
     const net = c => ({ n: c.n, cc: c.cc, lat: c.lat, lon: c.lon });
     const v = {
-      id: edOrig ? edOrig.id : Od.id(), statut: ed.statut, debut: ed.debut, fin: ed.fin || ed.debut,
+      id: edOrig ? edOrig.id : Od.id(), statut: ed.statut, debut, fin: fin || debut,
       etapes: ed.etapes.map(net),
       trajets: ed.trajets.map(t => ({ mode: t.mode, escales: t.escales.map(s => ({ ville: net(s.ville), duree: s.duree.trim(), compte: !!s.compte })) }))
     };
@@ -409,7 +462,7 @@
   }
 
   /* ---------- API pour les autres modules ---------- */
-  Od.ui = { ouvrir, fermer, toast, aller, detailVoyage, fichePays, ficheVille, suggerer, fermerSuggestions, champVille, voyages: () => voyages, ouverte };
+  Od.ui = { blocDates, ouvrir, fermer, toast, aller, detailVoyage, fichePays, ficheVille, suggerer, fermerSuggestions, champVille, voyages: () => voyages, ouverte };
 
   /* ---------- Démarrage ---------- */
   async function demarrer() {

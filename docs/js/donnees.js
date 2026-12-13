@@ -1,7 +1,7 @@
 /* Odyssée — données : stockage, villes, pays, calculs */
 'use strict';
 const Od = window.Od = {};
-Od.VERSION = '0.2.0';
+Od.VERSION = '0.2.1';
 
 /* ---------- Utilitaires ---------- */
 Od.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -10,11 +10,31 @@ Od.id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 Od.nombre = n => Math.round(n).toLocaleString('fr-FR').replace(/\u202f/g, '\u00a0');
 const fmtJour = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 const fmtMois = new Intl.DateTimeFormat('fr-FR', { month: 'short', year: 'numeric' });
-Od.date = s => s ? fmtJour.format(new Date(s + 'T12:00:00')) : '';
-Od.mois = s => s ? fmtMois.format(new Date(s + 'T12:00:00')) : '';
+/* Dates à précision variable : 'AAAA-MM-JJ', 'AAAA-MM' ou 'AAAA' */
+const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+Od.precision = s => (!s ? '' : s.length >= 10 ? 'jour' : s.length === 7 ? 'mois' : 'annee');
+Od.debutPeriode = s => (!s ? '' : s.length >= 10 ? s : s.length === 7 ? s + '-01' : s + '-01-01');
+Od.finPeriode = s => {
+  if (!s) return '';
+  if (s.length >= 10) return s;
+  if (s.length === 4) return s + '-12-31';
+  const [y, m] = s.split('-').map(Number);
+  return `${s}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+};
+Od.date = s => {
+  if (!s) return '';
+  if (s.length === 4) return s;
+  if (s.length === 7) return `${MOIS[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}`;
+  return fmtJour.format(new Date(s + 'T12:00:00'));
+};
+Od.mois = s => s ? fmtMois.format(new Date(Od.debutPeriode(s) + 'T12:00:00')) : '';
 Od.periode = v => {
   if (!v.debut) return 'Dates non précisées';
   if (!v.fin || v.fin === v.debut) return Od.date(v.debut);
+  if (Od.precision(v.debut) !== 'jour' || Od.precision(v.fin) !== 'jour') {
+    if (v.debut.length === 7 && v.fin.length === 7 && v.debut.slice(0, 4) === v.fin.slice(0, 4)) return `${MOIS[+v.debut.slice(5, 7) - 1]} – ${Od.date(v.fin)}`;
+    return `${Od.date(v.debut)} – ${Od.date(v.fin)}`;
+  }
   const a = new Date(v.debut + 'T12:00:00'), b = new Date(v.fin + 'T12:00:00');
   if (a.getFullYear() === b.getFullYear()) {
     const j = new Intl.DateTimeFormat('fr-FR', a.getMonth() === b.getMonth() ? { day: 'numeric' } : { day: 'numeric', month: 'long' });
@@ -22,8 +42,48 @@ Od.periode = v => {
   }
   return `${Od.date(v.debut)} – ${Od.date(v.fin)}`;
 };
+/** Saisie clavier → valeur ISO selon la précision ; null si invalide, '' si vide */
+Od.lireSaisieDate = (txt, precision) => {
+  const c = String(txt || '').replace(/\D/g, '');
+  if (!c) return '';
+  const an = y => y >= 1900 && y <= 2100;
+  if (precision === 'annee') { if (c.length !== 4 || !an(+c)) return null; return c; }
+  if (precision === 'mois') {
+    if (c.length !== 6) return null;
+    const m = +c.slice(0, 2), y = +c.slice(2);
+    if (m < 1 || m > 12 || !an(y)) return null;
+    return `${y}-${String(m).padStart(2, '0')}`;
+  }
+  if (c.length !== 8) return null;
+  const j = +c.slice(0, 2), m = +c.slice(2, 4), y = +c.slice(4);
+  const dt = new Date(y, m - 1, j);
+  if (!an(y) || dt.getMonth() !== m - 1 || dt.getDate() !== j) return null;
+  return `${y}-${String(m).padStart(2, '0')}-${String(j).padStart(2, '0')}`;
+};
+/** Valeur ISO → texte affiché dans le champ (JJ/MM/AAAA, MM/AAAA, AAAA) */
+Od.saisieDepuisIso = (s, precision) => {
+  if (!s) return '';
+  const [y, m, j] = s.split('-');
+  if (precision === 'annee') return y;
+  if (precision === 'mois') return m ? `${m}/${y}` : '';
+  return j ? `${j}/${m}/${y}` : '';
+};
+/** Convertit une valeur ISO vers une autre précision (en gardant ce qui est connu) */
+Od.versPrecision = (s, precision) => {
+  if (!s) return '';
+  if (precision === 'annee') return s.slice(0, 4);
+  if (precision === 'mois') return s.length >= 7 ? s.slice(0, 7) : '';
+  return s.length >= 10 ? s : '';
+};
+/** Masque de saisie : ajoute les « / » au fil de la frappe */
+Od.masqueDate = (txt, precision) => {
+  const c = String(txt || '').replace(/\D/g, '').slice(0, precision === 'annee' ? 4 : precision === 'mois' ? 6 : 8);
+  if (precision === 'annee') return c;
+  if (precision === 'mois') return c.length > 2 ? c.slice(0, 2) + '/' + c.slice(2) : c;
+  return [c.slice(0, 2), c.slice(2, 4), c.slice(4)].filter(Boolean).join('/');
+};
 Od.dans = s => {
-  const j = Math.round((new Date(s + 'T12:00:00') - new Date(new Date().toDateString() + ' 12:00')) / 864e5);
+  const j = Math.round((new Date(Od.debutPeriode(s) + 'T12:00:00') - new Date(new Date().toDateString() + ' 12:00')) / 864e5);
   if (j <= 0) return j === 0 ? "aujourd'hui" : 'en cours';
   if (j === 1) return 'demain';
   if (j < 45) return `dans ${j} jours`;
@@ -54,6 +114,7 @@ const P = {
   image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
   externe: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
   fleche_haut: '<path d="m18 15-6-6-6 6"/>', fleche_bas: '<path d="m6 9 6 6 6-6"/>',
+  calendrier: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
   etoile: '<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>'
 };
 Od.ico = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ''}</svg>`;

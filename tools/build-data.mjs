@@ -28,7 +28,7 @@ for (const a2 of Object.keys(iso.getAlpha2Codes())) noms[a2] = iso.getName(a2, '
 noms.XK = 'Kosovo';
 fs.writeFileSync(`${OUT}/noms-pays.json`, JSON.stringify(noms));
 
-// --- Villes : population ≥ 5 000, triées par population, noms français des grandes villes ---
+// --- Villes : toutes celles de la base (≥ 1 000 hab. et chefs-lieux), triées par population, noms français des grandes villes ---
 const FR = {
   'Zaragoza|ES': 'Saragosse', 'Seville|ES': 'Séville', 'Sevilla|ES': 'Séville', 'Cordoba|ES': 'Cordoue', 'Córdoba|ES': 'Cordoue',
   'A Coruña|ES': 'La Corogne', 'Cadiz|ES': 'Cadix', 'Cádiz|ES': 'Cadix', 'Saragossa|ES': 'Saragosse', 'Pamplona|ES': 'Pampelune',
@@ -77,7 +77,7 @@ const FR = {
   'Damascus|SY': 'Damas', 'Beirut|LB': 'Beyrouth', 'Tehran|IR': 'Téhéran', 'Dubai|AE': 'Dubaï', 'Abu Dhabi|AE': 'Abou Dabi',
   'Doha|QA': 'Doha', 'Sydney|AU': 'Sydney', 'Melbourne|AU': 'Melbourne', 'Wellington|NZ': 'Wellington'
 };
-const list = cities.filter(c => c.population >= 5000).sort((a, b) => b.population - a.population);
+const list = cities.filter(c => c.population >= 0).sort((a, b) => b.population - a.population);
 const seen = new Set();
 const lines = [];
 for (const c of list) {

@@ -102,6 +102,8 @@
     edOrig = n;
     ed = n ? JSON.parse(JSON.stringify(n)) : { titre: '', date: auj(), texte: '', lien: '', rattache: ctx && ctx.type ? ctx : { type: '' } };
     if (!ed.rattache) ed.rattache = { type: '' };
+    const p = Od.precision(ed.date) || 'jour';
+    ed.dates = { prec: p, d: Od.saisieDepuisIso(ed.date, p) };
     ui.ouvrir({ titre: n ? 'Modifier la note' : 'Nouvelle note', corps: '', pleine: true, pied: `<button class="bouton ligne" id="ne-annuler">Annuler</button><button class="bouton plein" id="ne-ok">Enregistrer</button>` , fermeture: () => { ed = null; } });
     rendre();
     $('#ne-annuler').onclick = () => { const o = edOrig; ed = null; o ? detail(o.id) : ui.fermer(); };
@@ -121,7 +123,7 @@
     }
     $('#f-corps').innerHTML = `
       <label class="champ"><span>Titre</span><input type="text" id="ne-titre" value="${esc(ed.titre)}" maxlength="100" placeholder="Ex. : le petit restaurant du port"></label>
-      <label class="champ"><span>Date</span><input type="date" id="ne-date" value="${esc(ed.date)}"></label>
+      ${ui.blocDates('note', ed.dates.prec, [{ id: 'ne-date', label: 'Date', txt: ed.dates.d }])}
       <div class="champ"><span>Liée à</span><div class="segment">${seg('', 'Rien')}${seg('pays', 'Pays')}${seg('ville', 'Ville')}${seg('voyage', 'Voyage')}</div>${choix ? `<div style="margin-top:10px">${choix}</div>` : ''}</div>
       <label class="champ"><span>Texte</span><textarea id="ne-texte" class="saisie zone" rows="7" placeholder="Souvenirs, adresses, conseils…">${esc(ed.texte)}</textarea></label>
       <label class="champ"><span>Album Google Photos (facultatif)</span><input type="text" inputmode="url" id="ne-lien" value="${esc(ed.lien)}" placeholder="https://photos.app.goo.gl/…" autocomplete="off" spellcheck="false"></label>
@@ -132,7 +134,7 @@
     if (!ed) return;
     const t = e.target, er = $('#ne-erreur'); if (er) er.textContent = '';
     if (t.id === 'ne-titre') ed.titre = t.value;
-    else if (t.id === 'ne-date') ed.date = t.value;
+    else if (t.id === 'ne-date') { ed.dates.d = t.value; ed.dates.prec = t.dataset.datePrec; }
     else if (t.id === 'ne-texte') ed.texte = t.value;
     else if (t.id === 'ne-lien') ed.lien = t.value.trim();
     else if (t.closest('#ne-pays')) { ed.rattache = { type: 'pays', texte: t.value }; t.parentNode.classList.remove('ok'); suggererPays(t.value); }
@@ -169,10 +171,12 @@
     if (r.type === 'pays' && !r.cc) return err('Choisis le pays dans la liste proposée.');
     if (r.type === 'ville' && !(r.ville && r.ville.lat != null)) return err('Choisis la ville dans la liste proposée.');
     if (r.type === 'voyage' && !r.voyageId) return err('Choisis le voyage.');
+    const date = Od.lireSaisieDate(ed.dates.d, ed.dates.prec);
+    if (date === null) return err('Date incomplète ou impossible.');
     if (ed.lien && !lienOk(ed.lien)) return err('Le lien de l’album doit commencer par https://');
     const net = r.type === 'pays' ? { type: 'pays', cc: r.cc } : r.type === 'ville' ? { type: 'ville', ville: { n: r.ville.n, cc: r.ville.cc, lat: r.ville.lat, lon: r.ville.lon } } : r.type === 'voyage' ? { type: 'voyage', voyageId: r.voyageId } : null;
     const titre = ed.titre.trim() || ed.texte.trim().split('\n')[0].slice(0, 60);
-    const n = { id: edOrig ? edOrig.id : Od.id(), titre, date: ed.date || auj(), texte: ed.texte.trim(), lien: ed.lien, rattache: net, modifie: Date.now() };
+    const n = { id: edOrig ? edOrig.id : Od.id(), titre, date: date || auj(), texte: ed.texte.trim(), lien: ed.lien, rattache: net, modifie: Date.now() };
     notes = edOrig ? notes.map(x => (x.id === n.id ? n : x)) : [...notes, n];
     sauver(); ed = null;
     N.liste(); detail(n.id);
