@@ -1,0 +1,8 @@
+{
+  "appId": "io.github.chrissorbadere.odyssee",
+  "appName": "Odyssée",
+  "webDir": "docs",
+  "backgroundColor": "#070b1f",
+  "android": { "allowMixedContent": false },
+  "plugins": { "SystemBars": { "style": "DARK" } }
+}

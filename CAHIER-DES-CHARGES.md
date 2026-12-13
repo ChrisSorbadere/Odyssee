@@ -19,7 +19,7 @@ Garder en un seul endroit, beau et rapide, la mémoire de mes voyages (carte, tr
 5. **Ouvrir un lien utile** pour préparer un voyage.
 
 ## 4. Écrans
-Navigation par barre en bas : Carte · Notes · Coffre · Liens (+ accès Statistiques et Réglages).
+Navigation par barre en bas : Carte · Voyages (liste + statistiques) · Notes · Coffre · Liens.
 
 - **Carte**
   - Deux vues, avec un bouton pour passer de l'une à l'autre (choix mémorisé) :
