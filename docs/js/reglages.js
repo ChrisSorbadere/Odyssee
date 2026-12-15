@@ -32,7 +32,9 @@
     if (Od.natif()) {
       const FS = Od.plugin('Filesystem'), SH = Od.plugin('Share');
       const r = await FS.writeFile({ path: nom, data: texte, directory: 'CACHE', encoding: 'utf8' });
-      await SH.share({ title: 'Sauvegarde Odyssée', text: 'Sauvegarde chiffrée d’Odyssée', files: [r.uri], dialogTitle: 'Enregistrer la sauvegarde' });
+      // Android répond souvent « Share canceled » même quand le fichier a été enregistré (Téléchargements, Drive…)
+      try { await SH.share({ title: 'Sauvegarde Odyssée', text: 'Sauvegarde chiffrée d’Odyssée', files: [r.uri], dialogTitle: 'Enregistrer la sauvegarde' }); }
+      catch (e) { if (/cancel/i.test(String((e && e.message) || e))) return 'partage-incertain'; throw e; }
       return;
     }
     const a = document.createElement('a');
@@ -81,7 +83,8 @@
         const j = new Date().toISOString().slice(0, 10);
         const mode = await livrer(`odyssee-sauvegarde-${j}.json`, txt);
         await Od.ecrire('derniere-sauvegarde', Date.now());
-        if (mode !== 'texte') { ui.fermer(); ui.toast('Sauvegarde prête'); }
+        if (mode === 'partage-incertain') { ui.fermer(); ui.toast('Sauvegarde prête (si tu as fermé le partage sans choisir, rien n’a été enregistré)'); }
+        else if (mode !== 'texte') { ui.fermer(); ui.toast('Sauvegarde prête'); }
       } catch (e) { b.disabled = false; b.textContent = 'Exporter'; err('Échec : ' + (e.message || e)); }
     };
   }
