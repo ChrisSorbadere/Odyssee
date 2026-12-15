@@ -10,6 +10,9 @@ const GAUCHE = new Set('AG AI AU BB BD BM BN BS BT BW CC CK CX CY DM FJ FK GB GD
 // noms français des capitales (repris de la base de villes)
 const FR = {};
 for (const l of fs.readFileSync('../docs/data/villes.txt', 'utf8').split('\n')) { const [n, fr, cc] = l.split('|'); if (fr) FR[`${n}|${cc}`] = fr; }
+// continent en français (les Amériques séparées en Nord et Sud)
+const continent = c => c.region === 'Europe' ? 'Europe' : c.region === 'Africa' ? 'Afrique' : c.region === 'Asia' ? 'Asie' : c.region === 'Oceania' ? 'Océanie'
+  : c.region === 'Antarctic' ? 'Antarctique' : c.subregion === 'South America' ? 'Amérique du Sud' : 'Amérique du Nord';
 const out = {};
 for (const c of W) {
   const cc = c.cca2;
@@ -22,7 +25,8 @@ for (const c of W) {
     idd,
     tz: pays ? pays.timezones : [],
     g: GAUCHE.has(cc) ? 1 : 0,
-    ll: c.latlng
+    ll: c.latlng,
+    co: continent(c)
   };
 }
 fs.writeFileSync('../docs/data/pays-infos.json', JSON.stringify(out));

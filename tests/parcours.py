@@ -333,6 +333,15 @@ with sync_playwright() as p:
     pg.unroute('https://api.frankfurter.dev/**')
     pg.click('#f-fermer'); pg.wait_for_timeout(300)
 
+    # --- Statistiques ---
+    pg.click('[data-onglet=stats]'); pg.wait_for_timeout(600)
+    st = pg.inner_text('#liste-stats')
+    ok('fois' in st and 'Le plus long voyage' in st and 'Continents'.upper() in st.upper() and 'Le plus loin de Saragosse' in st, 'statistiques : pays, villes, années, records')
+    pg.screenshot(path=f'{OUT}/32-stats.png')
+    pg.click('#liste-stats [data-st-pays]'); pg.wait_for_timeout(400)
+    ok(pg.locator('#feuille.ouvert').count() == 1, 'statistiques : un pays ouvre sa fiche')
+    pg.click('#f-fermer'); pg.wait_for_timeout(300)
+
     # --- Étape 3 : sauvegarde chiffrée ---
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
     pg.click('#liste-voyages [data-act=reglages]'); pg.wait_for_timeout(500)
@@ -393,10 +402,10 @@ with sync_playwright() as p:
     # --- Mise à jour ---
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
-    ok('dernière version (0.5.6)' in pg.inner_text('#toast'), f"web : déjà à jour → {pg.inner_text('#toast')}")
-    pg.route('**/version.json*', lambda r: r.fulfill(status=200, content_type='application/json', body='{"version":"0.6.0","natif":7}', headers={'access-control-allow-origin': '*'}))
+    ok('dernière version (0.6.0)' in pg.inner_text('#toast'), f"web : déjà à jour → {pg.inner_text('#toast')}")
+    pg.route('**/version.json*', lambda r: r.fulfill(status=200, content_type='application/json', body='{"version":"9.9.0","natif":7}', headers={'access-control-allow-origin': '*'}))
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
-    ok('0.6.0' in pg.inner_text('#f-corps'), 'web : nouvelle version proposée')
+    ok('9.9.0' in pg.inner_text('#f-corps'), 'web : nouvelle version proposée')
     pg.click('#mj-plus-tard'); pg.wait_for_timeout(300)
     # APK simulé : build 7 → mise à jour en direct du paquet web
     pg.evaluate("""() => {
@@ -412,7 +421,7 @@ with sync_playwright() as p:
     pg.screenshot(path=f'{OUT}/19-maj.png')
     pg.click('#mj-ok'); pg.wait_for_timeout(1200)
     lu = pg.evaluate('window.__lu')
-    ok(lu and lu[0][0] == 'dl' and lu[0][1].endswith('/releases/download/web-v0.6.0/odyssee-web-0.6.0.zip') and ['next', '0.6.0'] in lu and ['reload'] in lu, f'APK : paquet téléchargé puis appliqué {lu}')
+    ok(lu and lu[0][0] == 'dl' and lu[0][1].endswith('/releases/download/web-v9.9.0/odyssee-web-9.9.0.zip') and ['next', '9.9.0'] in lu and ['reload'] in lu, f'APK : paquet téléchargé puis appliqué {lu}')
     # APK ancien (build 6 < natif 7) → nouvel APK à installer
     rel = json.dumps({"tag_name": "v0.2.5-b7", "assets": [{"name": "Odyssee-0.2.5-b7.apk", "size": 6900000, "browser_download_url": "https://github.com/ChrisSorbadere/Odyssee/releases/download/v0.2.5-b7/Odyssee-0.2.5-b7.apk"}]})
     pg.route('https://api.github.com/**', lambda r: r.fulfill(status=200, content_type='application/json', body=rel, headers={'access-control-allow-origin': '*'}))

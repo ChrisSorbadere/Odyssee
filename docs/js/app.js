@@ -24,7 +24,7 @@
   }
 
   /* ---------- Navigation ---------- */
-  const ONGLETS = [['carte', 'Carte'], ['voyages', 'Voyages'], ['notes', 'Notes'], ['coffre', 'Coffre'], ['liens', 'Liens']];
+  const ONGLETS = [['carte', 'Carte'], ['voyages', 'Voyages'], ['stats', 'Stats'], ['notes', 'Notes'], ['coffre', 'Coffre'], ['liens', 'Liens']];
   function nav() {
     $('#nav').innerHTML = ONGLETS.map(([id, nom]) => { const b = Od.badge ? Od.badge(id) : 0; return `<button data-onglet="${id}" class="${id === onglet ? 'on' : ''}" aria-label="${nom}${b ? ` (${b} alerte${b > 1 ? 's' : ''})` : ''}">${ico(id)}${b ? `<i class="badge-nav">${b}</i>` : ''}<span>${nom}</span></button>`; }).join('');
   }
@@ -34,6 +34,7 @@
     nav();
     if (id === 'carte') Od.Carte.taille();
     if (id === 'voyages') listeVoyages();
+    if (id === 'stats' && Od.Stats) Od.Stats.afficher();
     if (id === 'notes' && Od.Notes) Od.Notes.liste();
     if (id === 'liens' && Od.Liens) Od.Liens.liste();
     if (id === 'coffre' && Od.Coffre) Od.Coffre.afficher();
@@ -564,7 +565,7 @@
   document.querySelectorAll('[data-bientot]').forEach(z => { const [i, t, p] = BIENTOT[z.dataset.bientot]; z.innerHTML = `${ico(i)}<h3>${t}</h3><p>${p}</p>`; });
 
   /* ---------- Tout redessiner ---------- */
-  function tout() { majCarte(); if (onglet === 'voyages') listeVoyages(); }
+  function tout() { majCarte(); if (onglet === 'voyages') listeVoyages(); if (onglet === 'stats' && Od.Stats) Od.Stats.afficher(); }
 
   /* ---------- Bouton retour Android ---------- */
   function retour() {
@@ -579,7 +580,7 @@
   }
 
   /* ---------- API pour les autres modules ---------- */
-  Od.ui = { sauverVoyages: () => { sauver(); tout(); }, nav, blocDates, ouvrir, fermer, toast, aller, detailVoyage, fichePays, ficheVille, suggerer, fermerSuggestions, champVille, voyages: () => voyages, ouverte };
+  Od.ui = { ongletActif: () => onglet, sauverVoyages: () => { sauver(); tout(); }, nav, blocDates, ouvrir, fermer, toast, aller, detailVoyage, fichePays, ficheVille, suggerer, fermerSuggestions, champVille, voyages: () => voyages, ouverte };
 
   /* ---------- Démarrage ---------- */
   async function demarrer() {
