@@ -1,7 +1,7 @@
 /* Odyssée — données : stockage, villes, pays, calculs */
 'use strict';
 const Od = window.Od = {};
-Od.VERSION = '0.5.4';
+Od.VERSION = '0.5.5';
 
 /* ---------- Utilitaires ---------- */
 Od.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

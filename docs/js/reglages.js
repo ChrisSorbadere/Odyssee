@@ -133,6 +133,28 @@
     $('#mv-ok').onclick = async () => { await Od.Valise.majModele(l); ui.toast('Valise de base enregistrée'); R.ouvrir(); };
   }
 
+  /* ---------- Préparatifs de base ---------- */
+  function modeleAvant(l = Od.Avant.modele()) {
+    const A = Od.Avant, nomSi = si => (A.conditions.find(c => c[0] === (si || '')) || [, ''])[1];
+    const enfant = (titre, x, i) => A.editer({
+      titre, x, supprimer: i >= 0 ? 'Retirer de la liste' : null, annuler: () => modeleAvant(l),
+      retour: r => { if (i < 0) l.push({ ...r, id: 'm' + Od.id() }); else if (r) l[i] = r; else l.splice(i, 1); modeleAvant(l); }
+    });
+    ui.ouvrir({
+      titre: 'Préparatifs de base', pleine: true,
+      corps: `<p class="ligne-info">Cette liste est proposée dans chaque voyage prévu, selon la destination. Touche un préparatif pour le modifier ou le retirer.</p>
+        ${A.groupes.map(([j, titre]) => { const g = l.map((x, i) => [x, i]).filter(([x]) => +x.j === j); return g.length ? `<div class="section-titre">${titre}</div>${g.map(([x, i]) => `<button class="va-ligne av-base" data-mi="${i}" style="width:100%;text-align:left"><span style="flex:1">${esc(x.t)}${x.si ? `<br><small class="ligne-info">${esc(nomSi(x.si))}</small>` : ''}</span>${ico('crayon')}</button>`).join('')}` : ''; }).join('')}
+        <button class="bouton ligne" id="ma-ajout" style="width:100%;margin-top:14px">${ico('plus')}Ajouter un préparatif</button>
+        <button class="lien-ajout" id="ma-defaut">Revenir à la liste d’origine</button>`,
+      pied: `<button class="bouton ligne" id="ma-non">Annuler</button><button class="bouton plein" id="ma-ok">Enregistrer</button>`
+    });
+    $('#f-corps').querySelectorAll('[data-mi]').forEach(b => { b.onclick = () => enfant('Modifier le préparatif', l[+b.dataset.mi], +b.dataset.mi); });
+    $('#ma-ajout').onclick = () => enfant('Nouveau préparatif', { j: 7 }, -1);
+    $('#ma-defaut').onclick = () => modeleAvant(A.defaut());
+    $('#ma-non').onclick = R.ouvrir;
+    $('#ma-ok').onclick = async () => { await A.majModele(l); ui.toast('Préparatifs de base enregistrés'); R.ouvrir(); };
+  }
+
   /* ---------- Coffre : mot de passe et empreinte ---------- */
   function changerMdp() {
     ui.ouvrir({
@@ -183,11 +205,12 @@
         <div class="champ"><span>Prévenir avant expiration</span><div class="chips">${[3, 6, 9, 12].map(m => opt('alerte', m, m + ' mois', +rc.alerte === m)).join('')}</div></div>
         ${Od.Coffre.existe() ? `<div class="col-boutons">${peutEmpreinte ? (rc.empreinte ? `<button class="bouton ligne" id="rg-emp-off">${ico('empreinte')}Désactiver l’empreinte</button>` : `<button class="bouton ligne" id="rg-emp-on">${ico('empreinte')}Ouvrir le coffre avec l’empreinte</button>`) : ''}
           <button class="bouton ligne" id="rg-mdp">Changer le mot de passe du coffre</button></div>` : '<p class="ligne-info">Le coffre n’est pas encore créé (onglet Coffre).</p>'}
-        <div class="section-titre">Valise</div>
+        <div class="section-titre">Listes de base</div>
         <button class="bouton ligne" id="rg-valise" style="width:100%">${ico('valise')}Modifier la valise de base</button>
+        <button class="bouton ligne" id="rg-avant" style="width:100%;margin-top:8px">${ico('calendrier')}Modifier les préparatifs de base</button>
         <div class="pied">Odyssée v${Od.VERSION}<br>Cartes : Natural Earth · Villes : GeoNames (CC BY 4.0)<br>Polices Jost et Fraunces (OFL) · Icônes Lucide (ISC)</div>`
     });
-    $('#rg-exp').onclick = exporter; $('#rg-imp').onclick = restaurer; $('#rg-valise').onclick = modeleValise;
+    $('#rg-exp').onclick = exporter; $('#rg-imp').onclick = restaurer; $('#rg-valise').onclick = modeleValise; $('#rg-avant').onclick = () => modeleAvant();
     if ($('#rg-mdp')) $('#rg-mdp').onclick = changerMdp;
     if ($('#rg-emp-on')) $('#rg-emp-on').onclick = activerEmpreinte;
     if ($('#rg-emp-off')) $('#rg-emp-off').onclick = async () => { await Od.Coffre.desactiverEmpreinte(); ui.toast('Empreinte désactivée'); R.ouvrir(); };

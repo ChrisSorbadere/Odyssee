@@ -34,6 +34,39 @@
     { id: 'd5', j: 1, t: 'Maison : plantes, courrier, appareils éteints, clés' }
   ];
   const GROUPES = [[60, 'Deux mois avant'], [30, 'Un mois avant'], [7, 'Une semaine avant'], [1, 'La veille']];
+  const CONDITIONS = [['', 'Tous les voyages'], ['horsUE', 'Hors UE'], ['UE', 'Dans l’UE'], ['horsEuro', 'Hors zone euro'], ['avion', 'En avion']];
+  // liste de base modifiable (ajouter, retirer, modifier), commune à tous les voyages
+  let modele = MODELE.map(x => ({ ...x }));
+  Od.lire('avant-modele', null).then(m => { if (Array.isArray(m)) modele = m; });
+  A.modele = () => modele.map(x => ({ ...x }));
+  A.majModele = async l => { modele = l.filter(x => x && x.t); await Od.ecrire('avant-modele', modele); };
+  A.defaut = () => MODELE.map(x => ({ ...x }));
+  A.conditions = CONDITIONS; A.groupes = GROUPES;
+  const dansModele = t => modele.some(m => Od.norm(m.t) === Od.norm(t));
+
+  /** feuille de saisie d'un préparatif : texte, moment, condition. retour(objet|null pour supprimer) */
+  A.editer = ({ titre, x, cond = true, supprimer, retour, annuler }) => {
+    const e = { j: 1, si: '', t: '', ...x };
+    ui.ouvrir({
+      titre,
+      corps: `<label class="champ"><span>Préparatif</span><textarea class="saisie zone" id="ae-t" rows="2" maxlength="140">${esc(e.t)}</textarea></label>
+        <div class="champ"><span>Quand</span><div class="chips" id="ae-j">${GROUPES.map(([j, t]) => `<button type="button" class="chip ${+e.j === j ? 'on' : ''}" data-j="${j}">${t}</button>`).join('')}</div></div>
+        ${cond ? `<div class="champ"><span>Pour quels voyages</span><div class="chips" id="ae-si">${CONDITIONS.map(([c, t]) => `<button type="button" class="chip ${(e.si || '') === c ? 'on' : ''}" data-si="${c}">${t}</button>`).join('')}</div></div>` : ''}
+        ${supprimer ? `<button class="lien-ajout" id="ae-suppr" style="color:var(--c-erreur)">${ico('x')}${esc(supprimer)}</button>` : ''}
+        <div class="erreur" id="ae-err" role="alert"></div>`,
+      pied: `<button class="bouton ligne" id="ae-non">Annuler</button><button class="bouton plein" id="ae-ok">Enregistrer</button>`
+    });
+    const f = $('#f-corps');
+    f.querySelectorAll('[data-j],[data-si]').forEach(b => { b.onclick = () => b.parentNode.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); });
+    $('#ae-non').onclick = annuler;
+    if ($('#ae-suppr')) $('#ae-suppr').onclick = () => retour(null);
+    $('#ae-ok').onclick = () => {
+      const t = $('#ae-t').value.trim(); if (!t) return ($('#ae-err').textContent = 'Écris le préparatif.');
+      const r = { ...e, t, j: +$('#ae-j .chip.on').dataset.j };
+      if (cond) { const si = $('#ae-si .chip.on').dataset.si; if (si) r.si = si; else delete r.si; }
+      retour(r);
+    };
+  };
   const trouver = id => ui.voyages().find(v => v.id === id);
   const sauver = () => ui.sauverVoyages();
 
@@ -44,7 +77,7 @@
     const horsUE = d.some(c => !P.UE.has(c)), ue = d.some(c => P.UE.has(c));
     const horsEuro = d.some(c => P.horsEuro(c)), avion = v.trajets.some(t => Od.modesTrajet(t).includes('avion'));
     const ok = s => !s || (s === 'horsUE' && horsUE) || (s === 'UE' && ue) || (s === 'horsEuro' && horsEuro) || (s === 'avion' && avion);
-    return [...MODELE.filter(x => ok(x.si)), ...(v.avantPerso || [])];
+    return [...modele.filter(x => ok(x.si)), ...(v.avantPerso || [])];
   }
   const fait = (v, id) => !!(v.avant && v.avant[id]);
   const echeance = (v, j) => {
@@ -76,7 +109,8 @@
       if (x.act === 'pays') dest.forEach(c => actions.push(`<button class="mini-lien" data-av-pays="${c}">${ico('globe')}${esc(Od.nomPays(c))}</button>`));
       if (x.act === 'coffre') actions.push(`<button class="mini-lien" data-av-act="coffre">${ico('coffre')}coffre</button>`);
       if (x.act === 'valise' || x.act === 'resa') actions.push(`<button class="mini-lien" data-av-act="voyage">${ico(x.act === 'valise' ? 'valise' : 'document')}${x.act === 'valise' ? 'valise' : 'réservations'}</button>`);
-      if (x.perso) actions.push(`<button class="mini-lien" data-av-suppr="${x.id}">${ico('x')}retirer</button>`);
+      if (x.perso && !dansModele(x.t)) actions.push(`<button class="mini-lien" data-av-base="${x.id}" title="Garder aussi pour les prochains voyages">${ico('plus')}base</button>`);
+      actions.push(`<button class="mini-lien" data-av-edit="${x.id}" aria-label="Modifier">${ico('crayon')}modifier</button>`);
       return `<div class="av-ligne ${tard ? 'tard' : ''}"><label class="case grande"><input type="checkbox" data-av-coche="${x.id}" ${ok ? 'checked' : ''}><span class="${ok ? 'fait' : ''}">${esc(x.t)}</span></label>
         ${actions.length ? `<div class="av-actions">${actions.join('')}</div>` : ''}</div>`;
     };
@@ -92,7 +126,8 @@
         ${corps}
         <div class="section-titre">Ajouter un préparatif</div>
         <form class="va-ajout" id="av-form"><input type="text" class="saisie" placeholder="Ex. : faire garder le chat" maxlength="100"><button class="mini" type="submit" aria-label="Ajouter">${ico('plus')}</button></form>
-        <div class="chips" id="av-quand">${GROUPES.map(([j, t], i) => `<button type="button" class="chip ${i === 3 ? 'on' : ''}" data-j="${j}">${t}</button>`).join('')}</div>`,
+        <div class="chips" id="av-quand">${GROUPES.map(([j, t], i) => `<button type="button" class="chip ${i === 3 ? 'on' : ''}" data-j="${j}">${t}</button>`).join('')}</div>
+        <p class="ligne-info" style="margin-top:10px">« modifier » sur un préparatif de base le change pour tous les voyages. « + base » garde un ajout pour les prochains voyages. Liste complète : Réglages › Préparatifs de base.</p>`,
       pied: `<button class="bouton ligne" id="av-retour">Voyage</button>`
     });
     $('#av-retour').onclick = () => ui.detailVoyage(vid);
@@ -101,7 +136,15 @@
     f.onclick = e => {
       const p = e.target.closest('[data-av-pays]'); if (p) return ui.fichePays(p.dataset.avPays);
       const a = e.target.closest('[data-av-act]'); if (a) { if (a.dataset.avAct === 'coffre') { ui.fermer(); ui.aller('coffre'); } else ui.detailVoyage(vid); return; }
-      const s = e.target.closest('[data-av-suppr]'); if (s) { v.avantPerso = (v.avantPerso || []).filter(x => x.id !== s.dataset.avSuppr); sauver(); return ouvrirListe(vid); }
+      const bs = e.target.closest('[data-av-base]');
+      if (bs) {
+        // l'ajout devient un préparatif de base : il quitte la liste propre au voyage (sans doublon), la coche suit
+        const x = v.avantPerso.find(y => y.id === bs.dataset.avBase), nid = 'm' + Od.id();
+        v.avantPerso = v.avantPerso.filter(y => y !== x);
+        if (v.avant && v.avant[x.id]) { v.avant[nid] = true; delete v.avant[x.id]; }
+        A.majModele([...modele, { id: nid, j: x.j, t: x.t }]).then(() => { sauver(); ui.toast(`« ${x.t} » ajouté aux préparatifs de base`); ouvrirListe(vid); }); return;
+      }
+      const ed = e.target.closest('[data-av-edit]'); if (ed) return modifier(v, ed.dataset.avEdit);
       const q = e.target.closest('#av-quand [data-j]'); if (q) $('#av-quand').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === q));
     };
     $('#av-form').onsubmit = e => {
@@ -111,6 +154,18 @@
       v.avantPerso = [...(v.avantPerso || []), { id: 'p' + Od.id(), j, t, perso: true }];
       sauver(); ouvrirListe(vid); ui.toast('Préparatif ajouté');
     };
+  }
+  function modifier(v, id) {
+    const perso = (v.avantPerso || []).find(x => x.id === id);
+    if (perso) return A.editer({
+      titre: 'Préparatif de ce voyage', x: perso, cond: false, supprimer: 'Retirer de ce voyage', annuler: () => ouvrirListe(v.id),
+      retour: r => { v.avantPerso = r ? v.avantPerso.map(x => (x.id === id ? r : x)) : v.avantPerso.filter(x => x.id !== id); sauver(); ouvrirListe(v.id); }
+    });
+    const m = modele.find(x => x.id === id); if (!m) return;
+    A.editer({
+      titre: 'Préparatif de base (tous les voyages)', x: m, supprimer: 'Retirer de la liste de base', annuler: () => ouvrirListe(v.id),
+      retour: async r => { await A.majModele(r ? modele.map(x => (x.id === id ? r : x)) : modele.filter(x => x.id !== id)); ui.toast(r ? 'Préparatif modifié pour tous les voyages' : 'Préparatif retiré de la liste de base'); ouvrirListe(v.id); }
+    });
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-avant]'); if (b) { e.stopPropagation(); ouvrirListe(b.dataset.avant); } }, true);
   A._tests = { taches, destinations };
