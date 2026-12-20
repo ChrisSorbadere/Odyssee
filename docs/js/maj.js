@@ -123,24 +123,40 @@
     }
   };
 
-  /* ---------- Au démarrage : recherche discrète ---------- */
+  /* ---------- Recherche automatique : au démarrage et à chaque retour dans l'appli ---------- */
+  // Si rien n'a été touché depuis l'ouverture, la mise à jour s'applique tout de suite ; sinon, bandeau (tous les onglets).
+  const INTERVALLE = 3600000; // au plus une recherche par heure au retour dans l'appli
+  let derniere = 0, enCours = false;
+  M._touche = false;
+  const marquer = () => { M._touche = true; };
+  ['pointerdown', 'keydown', 'wheel'].forEach(t => addEventListener(t, marquer, { capture: true, passive: true }));
   function bandeau(txt, action, clic) {
     let b = document.getElementById('bandeau-maj');
-    if (!b) { b = document.createElement('button'); b.id = 'bandeau-maj'; b.className = 'bandeau-maj'; document.getElementById('e-carte').prepend(b); }
+    if (!b) { b = document.createElement('button'); b.id = 'bandeau-maj'; b.className = 'bandeau-maj'; document.body.appendChild(b); }
     b.innerHTML = `${ico('etoile')}<span>${esc(txt)}</span><b>${esc(action)}</b>`;
     b.onclick = clic;
   }
   function masquerBandeau() { const b = document.getElementById('bandeau-maj'); if (b) b.remove(); }
-  setTimeout(async () => {
-    if (!navigator.onLine) return;
+  M.auto = async ({ force = false } = {}) => {
+    if (enCours || !navigator.onLine || (!force && Date.now() - derniere < INTERVALLE)) return 'ignoree';
+    enCours = true; derniere = Date.now();
     try {
       const r = await chercher();
-      if (r.type === 'aucune') return;
+      if (r.type === 'aucune') { masquerBandeau(); return 'aucune'; }
       if (r.type === 'paquet') {
-        // téléchargée en arrière-plan ; appliquée au prochain démarrage, ou tout de suite si on touche le bandeau
-        await preparerPaquet(r);
+        await preparerPaquet(r); // téléchargée en arrière-plan
+        if (!M._touche && !ui.ouverte()) { ui.toast(`Mise à jour vers la version ${r.version}…`); setTimeout(() => LU().reload(), 900); return 'appliquee'; }
         bandeau(`Version ${r.version} prête`, 'Redémarrer', () => LU().reload());
-      } else bandeau(`Version ${r.version} disponible`, 'Installer', () => proposer(r));
-    } catch {}
-  }, 4000);
+        return 'bandeau';
+      }
+      if (r.type === 'web' && !M._touche && !ui.ouverte()) { rechargerWeb(); return 'appliquee'; }
+      bandeau(`Version ${r.version} disponible`, r.type === 'web' ? 'Mettre à jour' : 'Installer', () => proposer(r));
+      return 'bandeau';
+    } catch { return 'erreur'; } finally { enCours = false; }
+  };
+  const auRetour = () => { M._touche = false; setTimeout(() => M.auto(), 1500); };
+  if (natif()) { try { Od.plugin('App').addListener('appStateChange', e => { if (e && e.isActive) auRetour(); }); } catch {} }
+  else document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') auRetour(); });
+  addEventListener('online', () => M.auto());
+  setTimeout(() => M.auto({ force: true }), 4000);
 })();

@@ -1,6 +1,6 @@
 {
   "name": "odyssee",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "description": "Odyssée — carnet de voyages (globe, notes, coffre-fort, liens)",
   "dependencies": {

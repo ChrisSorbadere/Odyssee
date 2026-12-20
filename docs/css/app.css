@@ -217,9 +217,11 @@ a.lien:active{background:var(--c-surface-2)}
 .date-champ .cal[hidden]{display:none}
 
 /* Bandeau de mise à jour */
-.bandeau-maj{position:absolute;z-index:6;top:calc(var(--haut) + 6px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:8px 14px;min-height:40px;border-radius:20px;background:var(--c-surface-2);border:1px solid #f4c46b66;color:var(--c-texte);font-size:var(--t-2);box-shadow:var(--ombre);white-space:nowrap}
+.bandeau-maj{position:fixed;z-index:15;bottom:calc(var(--bas) + 84px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:8px 14px;min-height:40px;border-radius:20px;background:var(--c-surface-2);border:1px solid #f4c46b66;color:var(--c-texte);font-size:var(--t-2);box-shadow:var(--ombre);white-space:nowrap}
 .bandeau-maj svg.i{width:16px;height:16px;color:var(--c-accent)}
 .bandeau-maj b{color:var(--c-accent);font-weight:600}
+.bandeau-maj:active{transform:translateX(-50%) scale(.96)}
+body:has(.bandeau-maj) .toast{bottom:calc(var(--bas) + 140px)}
 
 /* Escales : tronçons et ordre */
 .ed-label{font-size:var(--t-1);letter-spacing:1.5px;color:var(--c-texte-2);text-transform:uppercase;margin:10px 0 6px}

@@ -464,7 +464,7 @@ with sync_playwright() as p:
     # --- Mise à jour ---
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
-    ok('dernière version (0.7.0)' in pg.inner_text('#toast'), f"web : déjà à jour → {pg.inner_text('#toast')}")
+    ok('dernière version (0.7.1)' in pg.inner_text('#toast'), f"web : déjà à jour → {pg.inner_text('#toast')}")
     pg.route('**/version.json*', lambda r: r.fulfill(status=200, content_type='application/json', body='{"version":"9.9.0","natif":7}', headers={'access-control-allow-origin': '*'}))
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
     ok('9.9.0' in pg.inner_text('#f-corps'), 'web : nouvelle version proposée')
@@ -484,6 +484,18 @@ with sync_playwright() as p:
     pg.click('#mj-ok'); pg.wait_for_timeout(1200)
     lu = pg.evaluate('window.__lu')
     ok(lu and lu[0][0] == 'dl' and lu[0][1].endswith('/releases/download/web-v9.9.0/odyssee-web-9.9.0.zip') and ['next', '9.9.0'] in lu and ['reload'] in lu, f'APK : paquet téléchargé puis appliqué {lu}')
+    # recherche automatique (retour dans l'appli) : appliquée si rien n'a été touché, sinon bandeau sur tous les onglets
+    r1 = pg.evaluate("async () => { window.__lu = []; Od.Maj._touche = false; const r = await Od.Maj.auto({ force: true }); await new Promise(o => setTimeout(o, 1100)); return [r, window.__lu]; }")
+    ok(r1[0] == 'appliquee' and ['reload'] in r1[1], f'auto, rien touché : mise à jour appliquée {r1}')
+    r2 = pg.evaluate("async () => { window.__lu = []; Od.Maj._touche = true; const r = await Od.Maj.auto({ force: true }); await new Promise(o => setTimeout(o, 1100)); return [r, window.__lu.map(x => x[0])]; }")
+    ok(r2[0] == 'bandeau' and 'reload' not in r2[1] and 'Redémarrer' in pg.inner_text('#bandeau-maj'), f'auto, appli en cours d’usage : bandeau sans redémarrage {r2}')
+    ok(pg.evaluate("Od.Maj.auto()") is not None and pg.evaluate("async () => await Od.Maj.auto()") == 'ignoree', 'auto : pas de nouvelle recherche avant une heure')
+    pg.screenshot(path=f'{OUT}/44-bandeau-voyages.png')
+    bb = pg.evaluate("(() => { const r = document.getElementById('bandeau-maj').getBoundingClientRect(), n = document.querySelector('nav, .onglets, #onglets'); return { haut: r.top, bas: r.bottom, nav: n ? n.getBoundingClientRect().top : null }; })()")
+    ok(bb['nav'] is None or bb['bas'] <= bb['nav'], f'bandeau visible au-dessus des onglets {bb}')
+    pg.click('#bandeau-maj'); pg.wait_for_timeout(300)
+    ok(['reload'] in pg.evaluate('window.__lu'), 'bandeau : « Redémarrer » applique la mise à jour')
+    pg.evaluate("document.getElementById('bandeau-maj').remove()")
     # APK ancien (build 6 < natif 7) → nouvel APK à installer
     rel = json.dumps({"tag_name": "v0.2.5-b7", "assets": [{"name": "Odyssee-0.2.5-b7.apk", "size": 6900000, "browser_download_url": "https://github.com/ChrisSorbadere/Odyssee/releases/download/v0.2.5-b7/Odyssee-0.2.5-b7.apk"}]})
     pg.route('https://api.github.com/**', lambda r: r.fulfill(status=200, content_type='application/json', body=rel, headers={'access-control-allow-origin': '*'}))

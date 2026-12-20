@@ -1,6 +1,6 @@
 # Odyssée — document de passation
 
-Mis à jour le 20 décembre 2026, version en ligne : **0.7.0** (natif 10 ; l'alarme de valise demande l'APK 0.7.0).
+Mis à jour le 20 décembre 2026, version en ligne : **0.7.1** (natif 10 ; l'alarme de valise demande l'APK 0.7.0).
 À lire en premier dans toute nouvelle conversation, avec `PIEGES.md` (section « À retenir »).
 
 ## 1. Pour démarrer une nouvelle conversation
@@ -23,7 +23,7 @@ Carnet de voyage personnel de Chris, hors ligne, en français.
 - **Stats** : pays, villes, continents, années, transports, records, pays à venir.
 - **Notes**, **Liens** (30 liens conseillés), **Coffre** (documents officiels chiffrés, scans, alertes d'échéance, empreinte).
 - **Réglages** : sauvegarde chiffrée (export/import, fichier ou texte), valise de base, préparatifs de base, mot de passe et empreinte du coffre.
-- Bouton **« Rechercher une mise à jour »** (liste des voyages) + vérification à l'ouverture.
+- Bouton **« Rechercher une mise à jour »** (liste des voyages) + recherche automatique au démarrage et à chaque retour dans l'appli (au plus 1 fois/heure, `Od.Maj.auto`) : appliquée aussitôt si rien n'a été touché, sinon bandeau en bas, sur tous les onglets (v0.7.1).
 
 Adresses :
 - Web : https://chrissorbadere.github.io/Odyssee/docs/
