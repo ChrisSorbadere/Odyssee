@@ -351,3 +351,8 @@ button.dep{width:100%;text-align:left;justify-content:space-between}
 .al-boutons .bouton{flex:1 1 auto}
 .al-info{margin-top:var(--esp-2)}
 .va-manque b{color:var(--c-accent)}
+.alerte-valise{display:flex;align-items:center;gap:10px;width:calc(100% - 2*var(--esp-5));margin:0 var(--esp-5) var(--esp-2);min-height:44px;padding:8px 14px;border-radius:var(--rayon-s);background:#f4c46b1f;border:1px solid #f4c46b66;color:var(--c-texte);font-size:var(--t-2);text-align:left;transition:transform var(--duree) ease-out}
+.alerte-valise:active{transform:scale(.97)}
+.alerte-valise:focus-visible{outline:2px solid var(--c-accent);outline-offset:2px}
+.alerte-valise svg.i{width:18px;height:18px;color:var(--c-accent);flex:none}
+.alerte-valise .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -1,7 +1,7 @@
 /* Odyssée — données : stockage, villes, pays, calculs */
 'use strict';
 const Od = window.Od = {};
-Od.VERSION = '0.7.1';
+Od.VERSION = '0.7.2';
 
 /* ---------- Utilitaires ---------- */
 Od.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -99,6 +99,7 @@ Od.plugin = nom => (Od.natif() ? (plugins[nom] || (plugins[nom] = Capacitor.regi
 
 /* ---------- Icônes (tracés Lucide, licence ISC) ---------- */
 const P = {
+  suivant: '<path d="m9 18 6-6-6-6"/>',
   reveil: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3M6.4 18.7 4 21M17.6 18.7 20 21"/>',
   carte: '<path d="M14.1 6 9.9 4 3 6v14l6.9-2 4.2 2L21 18V4z"/><path d="M9.9 4v14M14.1 6v14"/>',
   stats: '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',

@@ -1,6 +1,8 @@
 /* Odyssée — alarme de valise : une par voyage (jour + heure).
-   Notification Android (plugin LocalNotifications, APK récent) + e-mail facultatif (Apps Script de Chris).
-   Toucher la notification (ou le lien de l'e-mail) ouvre la valise du voyage sur « ce qui manque encore ». */
+   Notification Android (plugin LocalNotifications, APK 0.7.0 ou plus), relancée 30 min puis 2 h plus tard
+   tant que la valise n'est pas cochée et que la liste n'a pas été ouverte.
+   Après l'heure, bandeau sur la carte jusqu'à ce que tout soit coché ou que le départ soit passé.
+   Toucher la notification ou le bandeau ouvre la valise sur « ce qui manque encore ». */
 'use strict';
 (() => {
   const { esc, ico } = Od;
@@ -8,7 +10,7 @@
   const ui = Od.ui;
   const A = Od.Alarme = {};
   const CANAL = 'valise';
-  const PAGE_LIEN = 'https://chrissorbadere.github.io/Odyssee/docs/ouvrir.html?v=';
+  const RELANCES = [0, 30, 120]; // minutes après l'heure de l'alarme
 
   const notifDispo = () => Od.pluginDispo('LocalNotifications');
   const LN = () => Od.plugin('LocalNotifications');
@@ -16,57 +18,18 @@
   const manquants = v => (v.valise || []).filter(x => !x.ok).map(x => x.t);
   const quand = v => (v.alarmeValise ? new Date(v.alarmeValise) : null);
   const aVenir = v => { const d = quand(v); return !!d && d.getTime() > Date.now(); };
+  const vue = v => !!v.alarmeValise && v.alarmeVue === v.alarmeValise; // liste ouverte après l'alarme : plus de relance
   const deux = n => String(n).padStart(2, '0');
-  /** Identifiant numérique stable (31 bits, non nul) dérivé de l'identifiant du voyage */
+  const aujourdhui = () => { const d = new Date(); return `${d.getFullYear()}-${deux(d.getMonth() + 1)}-${deux(d.getDate())}`; };
+  /** Identifiant numérique stable dérivé de l'identifiant du voyage (+0, +1, +2 pour les relances) */
   const idNotif = id => { let h = 7; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) | 0; return (Math.abs(h) % 2000000000) + 1; };
+  const idsNotif = id => RELANCES.map((_, i) => idNotif(id) + i);
   A._idNotif = idNotif;
   const fmt = d => `${d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })} à ${deux(d.getHours())}:${deux(d.getMinutes())}`;
   const pluriel = (n, s, p) => `${n} ${n > 1 ? p : s}`;
 
-  /* ---------- Réglages e-mail (adresse du script + jeton, jamais dans le dépôt) ---------- */
-  let mail = { url: '', jeton: '' };
-  const pret = Od.lire('rappel-mail', null).then(m => { if (m && typeof m === 'object') mail = { url: m.url || '', jeton: m.jeton || '' }; });
-  A.mailConfigure = () => !!(mail.url && mail.jeton);
-  A.mail = () => ({ ...mail });
-  A.majMail = async m => { mail = { url: (m.url || '').trim(), jeton: (m.jeton || '').trim() }; await Od.ecrire('rappel-mail', mail); };
-
-  async function appelScript(corps) {
-    const r = await fetch(mail.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ jeton: mail.jeton, ...corps }) });
-    let d = null; try { d = await r.json(); } catch { /* réponse illisible */ }
-    if (!d || !d.ok) throw new Error(d && d.erreur === 'jeton' ? 'jeton refusé' : (d && d.erreur) || 'réponse inattendue du script');
-    return d;
-  }
-  A.testerMail = () => appelScript({ action: 'test', lien: PAGE_LIEN + 'test' });
-
-  /* File d'attente : dernier état à envoyer au script, par voyage (rejouée à l'ouverture et au retour du réseau) */
-  let file = {};
-  const fileLue = Od.lire('rappel-file', {}).then(f => { if (f && typeof f === 'object') file = f; });
-  const payloadMail = v => {
-    const m = manquants(v);
-    if (!v.alarmeValise || !aVenir(v) || !m.length || v.statut !== 'prevu') return { action: 'annuler', id: v.id };
-    return { action: 'programmer', id: v.id, titre: v.titre, quand: quand(v).toISOString(), manquants: m, total: v.valise.length, lien: PAGE_LIEN + encodeURIComponent(v.id) };
-  };
-  let viderEnCours = false;
-  async function viderFile() {
-    await Promise.all([pret, fileLue]);
-    if (viderEnCours || !A.mailConfigure() || !navigator.onLine) return;
-    viderEnCours = true;
-    try {
-      for (const id of Object.keys(file)) {
-        try { await appelScript(file[id]); delete file[id]; await Od.ecrire('rappel-file', file); }
-        catch (e) { console.warn('Rappel e-mail non envoyé', e); break; }
-      }
-    } finally { viderEnCours = false; }
-  }
-  A.viderFile = viderFile;
-  async function mettreEnFile(v, action) {
-    await Promise.all([pret, fileLue]);
-    if (!A.mailConfigure()) return;
-    file[v.id] = action === 'annuler' ? { action: 'annuler', id: v.id } : payloadMail(v);
-    await Od.ecrire('rappel-file', file);
-    viderFile();
-  }
-  addEventListener('online', viderFile);
+  // l'envoi par e-mail a été retiré (v0.7.2) : on efface ses anciens réglages
+  Od.supprimer('rappel-mail').catch(() => {}); Od.supprimer('rappel-file').catch(() => {});
 
   /* ---------- Notification Android ---------- */
   let canalCree = false;
@@ -77,25 +40,27 @@
   }
   async function annulerNotif(v) {
     if (!notifDispo()) return;
-    try { await LN().cancel({ notifications: [{ id: idNotif(v.id) }] }); } catch { /* rien à annuler */ }
+    try { await LN().cancel({ notifications: idsNotif(v.id).map(id => ({ id })) }); } catch { /* rien à annuler */ }
   }
   async function programmerNotif(v, demander) {
     if (!notifDispo()) return 'indispo';
     await annulerNotif(v);
-    const m = manquants(v);
-    if (!v.alarmeValise || !aVenir(v) || !m.length || v.statut !== 'prevu') return 'aucune';
+    const m = manquants(v), d = quand(v);
+    if (!d || !m.length || v.statut !== 'prevu' || vue(v)) return 'aucune';
+    const heures = RELANCES.map((min, i) => ({ i, at: new Date(d.getTime() + min * 60000) })).filter(x => x.at.getTime() > Date.now() + 5000);
+    if (!heures.length) return 'aucune';
     let p = await LN().checkPermissions();
     if (p.display !== 'granted' && demander) p = await LN().requestPermissions();
     if (p.display !== 'granted') return 'refusee';
     await canal();
     const apercu = m.slice(0, 3).join(', ') + (m.length > 3 ? '…' : '');
-    await LN().schedule({ notifications: [{
-      id: idNotif(v.id), title: `Valise · ${v.titre}`,
+    await LN().schedule({ notifications: heures.map(({ i, at }) => ({
+      id: idNotif(v.id) + i, title: `${i ? 'Rappel · ' : ''}Valise · ${v.titre}`,
       body: `${pluriel(m.length, 'élément pas encore coché', 'éléments pas encore cochés')} : ${apercu}`,
       largeBody: `À vérifier : ${m.join(', ')}`,
-      schedule: { at: quand(v), allowWhileIdle: true }, channelId: CANAL, smallIcon: 'ic_stat_odyssee', iconColor: '#f4c46b',
+      schedule: { at, allowWhileIdle: true }, channelId: CANAL, smallIcon: 'ic_stat_odyssee', iconColor: '#f4c46b',
       autoCancel: true, extra: { voyage: v.id }
-    }] });
+    })) });
     return 'ok';
   }
 
@@ -107,30 +72,54 @@
     const faire = async () => {
       let etat = 'indispo';
       try { etat = await programmerNotif(v, demander); } catch (e) { console.warn('Notification non programmée', e); etat = 'erreur'; }
-      if (v.alarmeValise || file[v.id]) await mettreEnFile(v);
+      A.bandeau();
       return etat;
     };
     if (immediat) return faire();
     return new Promise(ok => { minuteurs[v.id] = setTimeout(() => faire().then(ok), 1500); });
   };
-  A.annuler = async v => { if (!v) return; clearTimeout(minuteurs[v.id]); await annulerNotif(v); if (v.alarmeValise) await mettreEnFile(v, 'annuler'); };
+  A.annuler = async v => { if (!v) return; clearTimeout(minuteurs[v.id]); await annulerNotif(v); };
 
-  /** Au démarrage : reprogramme toutes les alarmes à venir (titre ou liste ont pu changer, restauration…) */
+  /** La liste a été vue après l'heure de l'alarme : plus de relance */
+  A.marquerVue = v => {
+    if (!v || !v.alarmeValise || vue(v) || aVenir(v)) return;
+    v.alarmeVue = v.alarmeValise;
+    setTimeout(() => { ui.sauverVoyages(); annulerNotif(v); }, 0);
+  };
+
+  /** Au démarrage : reprogramme toutes les alarmes (titre ou liste ont pu changer, restauration…) */
   A.toutPlanifier = async () => {
-    const vs = ui.voyages();
-    if (notifDispo()) {
-      try {
-        const p = await LN().checkPermissions();
-        if (p.display === 'granted') {
-          const { notifications = [] } = await LN().getPending();
-          const voulus = new Set(vs.filter(v => v.alarmeValise).map(v => idNotif(v.id)));
-          const orphelins = notifications.filter(n => !voulus.has(+n.id));
-          if (orphelins.length) await LN().cancel({ notifications: orphelins.map(n => ({ id: +n.id })) });
-          for (const v of vs) if (v.alarmeValise) await programmerNotif(v, false);
-        }
-      } catch (e) { console.warn(e); }
-    }
-    viderFile();
+    if (!notifDispo()) return;
+    try {
+      const p = await LN().checkPermissions();
+      if (p.display !== 'granted') return;
+      const vs = ui.voyages();
+      const { notifications = [] } = await LN().getPending();
+      const voulus = new Set(vs.filter(v => v.alarmeValise).flatMap(v => idsNotif(v.id)));
+      const orphelins = notifications.filter(n => !voulus.has(+n.id));
+      if (orphelins.length) await LN().cancel({ notifications: orphelins.map(n => ({ id: +n.id })) });
+      for (const v of vs) if (v.alarmeValise) await programmerNotif(v, false);
+    } catch (e) { console.warn(e); }
+  };
+
+  /* ---------- Bandeau sur la carte : alarme passée, valise incomplète, départ pas encore passé ---------- */
+  const enAttente = () => {
+    const auj = aujourdhui(), now = Date.now();
+    return ui.voyages().filter(v => v.alarmeValise && v.statut === 'prevu' && manquants(v).length && quand(v).getTime() <= now
+      && !(v.debut && v.debut.length === 10 && v.debut < auj)).sort((a, b) => b.alarmeValise.localeCompare(a.alarmeValise));
+  };
+  A.enAttente = enAttente;
+  A.bandeau = () => {
+    const ecran = $('#e-carte'); if (!ecran) return;
+    let b = $('#alerte-valise');
+    const l = enAttente();
+    const recadrer = () => { try { if (ui.ongletActif() === 'carte') Od.Carte.taille(); } catch { /* carte pas prête */ } };
+    if (!l.length) { if (b) { b.remove(); recadrer(); } return; }
+    if (!b) { b = document.createElement('button'); b.id = 'alerte-valise'; b.className = 'alerte-valise'; ecran.querySelector('.entete').after(b); recadrer(); }
+    const v = l[0], n = manquants(v).length;
+    b.dataset.v = v.id;
+    b.innerHTML = `${ico('valise')}<span class="t">Valise <b>${esc(v.titre)}</b> : <span class="num">${n}</span> à vérifier</span>${ico('suivant')}`;
+    b.onclick = () => A.ouvrir(v.id);
   };
 
   /* ---------- Ouverture de la valise sur « ce qui manque » ---------- */
@@ -140,7 +129,7 @@
     if (ui.ongletActif() !== 'voyages') ui.aller('voyages');
     if (Od.Valise) Od.Valise.filtre = id;
     ui.detailVoyage(id);
-    setTimeout(() => { const s = $('#f-corps .valise'); if (s) s.previousElementSibling.scrollIntoView({ block: 'start' }); }, 120);
+    setTimeout(() => { const t = $('#f-corps [data-va-titre]'); if (t) t.scrollIntoView({ block: 'start' }); }, 120);
     return true;
   };
 
@@ -149,8 +138,9 @@
   A.fermeture = () => { edition = null; };
   A.section = v => {
     if (v.statut !== 'prevu') return '';
+    A.marquerVue(v);
     if (edition === v.id) {
-      const d = quand(v) || valeurParDefaut(v);
+      const d = quand(v) && aVenir(v) ? quand(v) : valeurParDefaut(v);
       return `<form class="al-form" data-al-form="${v.id}">
         <div class="deux"><label class="champ"><span>Jour</span><div class="date-champ">
           <input type="text" inputmode="numeric" autocomplete="off" id="al-date" data-date-prec="jour" placeholder="JJ/MM/AAAA" value="${deux(d.getDate())}/${deux(d.getMonth() + 1)}/${d.getFullYear()}">
@@ -162,16 +152,16 @@
         ${infos()}</form>`;
     }
     if (!v.alarmeValise) return `<button class="lien-ajout" data-al="editer" data-v="${v.id}">${ico('reveil')}Programmer une alarme pour vérifier la valise</button>`;
-    const d = quand(v), passee = !aVenir(v), canaux = [notifDispo() ? 'notification' : '', A.mailConfigure() ? 'e-mail' : ''].filter(Boolean).join(' + ');
-    return `<div class="al-ligne ${passee ? 'passee' : ''}">${ico('reveil')}<span class="al-txt">${passee ? 'Alarme passée' : 'Alarme'} : <b>${esc(fmt(d))}</b>${!passee && canaux ? `<small> · ${canaux}</small>` : ''}${!passee && !manquants(v).length ? '<small> · tout est coché, elle ne sonnera pas</small>' : ''}</span>
+    const d = quand(v), passee = !aVenir(v);
+    return `<div class="al-ligne ${passee ? 'passee' : ''}">${ico('reveil')}<span class="al-txt">${passee ? 'Alarme passée' : 'Alarme'} : <b>${esc(fmt(d))}</b>${!passee && !manquants(v).length ? '<small> · tout est coché, elle ne sonnera pas</small>' : !passee && notifDispo() ? '<small> · rappels 30 min et 2 h après si rien n’est vérifié</small>' : ''}</span>
       <button class="mini-lien" data-al="editer" data-v="${v.id}">Modifier</button><button class="mini" data-al="suppr" data-v="${v.id}" aria-label="Supprimer l’alarme">${ico('x')}</button></div>
-      ${!passee && !notifDispo() && !A.mailConfigure() ? infos() : ''}`;
+      ${!passee ? infos() : ''}`;
   };
   function infos() {
-    const l = [];
-    if (!notifDispo()) l.push(Od.natif() ? 'La notification demande la nouvelle version de l’APK (0.7.0 ou plus). Exporte une sauvegarde avant de l’installer.' : 'Sur la version web, pas de notification : la valise s’ouvrira à la prochaine ouverture de l’appli après l’heure.');
-    if (!A.mailConfigure()) l.push('E-mail de rappel : à configurer dans Réglages.');
-    return l.length ? `<p class="ligne-info al-info">${l.map(esc).join('<br>')}</p>` : '';
+    if (notifDispo()) return '';
+    const t = Od.natif() ? 'La notification demande la nouvelle version de l’APK (0.7.0 ou plus). Exporte une sauvegarde avant de l’installer. En attendant, un bandeau s’affichera sur la carte après l’heure.'
+      : 'Sur la version web, pas de notification : un bandeau s’affichera sur la carte après l’heure.';
+    return `<p class="ligne-info al-info">${esc(t)}</p>`;
   }
   function valeurParDefaut(v) {
     const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(19, 0, 0, 0);
@@ -190,7 +180,7 @@
     const a = b.dataset.al;
     if (a === 'editer') { edition = id; rafraichir(id); setTimeout(() => { const f = $('#f-corps .al-form'); f && f.scrollIntoView({ block: 'nearest' }); }, 60); }
     else if (a === 'annuler-ed') { edition = null; rafraichir(id); }
-    else if (a === 'suppr') { await A.annuler(v); delete v.alarmeValise; delete v.alarmeVue; ui.sauverVoyages(); rafraichir(id); ui.toast('Alarme supprimée'); }
+    else if (a === 'suppr') { await A.annuler(v); delete v.alarmeValise; delete v.alarmeVue; ui.sauverVoyages(); rafraichir(id); A.bandeau(); ui.toast('Alarme supprimée'); }
   });
   $('#f-corps').addEventListener('input', e => {
     if (e.target.id !== 'al-heure') return;
@@ -216,7 +206,7 @@
       : `Alarme : ${fmt(quand(v))}`);
   });
 
-  /* ---------- Toucher la notification / lien de l'e-mail ---------- */
+  /* ---------- Toucher la notification / lien odyssee://valise/<id> ---------- */
   const voyageDepuisUrl = u => { const m = String(u || '').match(/^odyssee:\/\/valise\/([\w-]+)/); return m ? m[1] : null; };
   A._voyageDepuisUrl = voyageDepuisUrl;
   if (notifDispo()) {
@@ -228,22 +218,17 @@
   if (Od.pluginDispo('App')) {
     const App = Od.plugin('App');
     App.addListener('appUrlOpen', ev => { const id = voyageDepuisUrl(ev && ev.url); if (id) A.ouvrir(id); });
+    App.addListener('appStateChange', ev => { if (ev && ev.isActive) A.bandeau(); });
     App.getLaunchUrl().then(r => { const id = voyageDepuisUrl(r && r.url); if (id) A.ouvrir(id); }).catch(() => {});
   }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') A.bandeau(); });
+  setInterval(() => A.bandeau(), 60000);
 
   /* ---------- Démarrage ---------- */
   async function demarrer() {
     for (let i = 0; i < 50 && !ui.voyages().length; i++) await new Promise(o => setTimeout(o, 100));
+    A.bandeau();
     await A.toutPlanifier();
-    // Sans notification (web, ancien APK) : alarme passée depuis moins de 2 jours → on ouvre la valise une fois
-    if (notifDispo()) return;
-    const now = Date.now();
-    const due = ui.voyages().filter(v => v.alarmeValise && v.alarmeVue !== v.alarmeValise && v.statut === 'prevu' && manquants(v).length
-      && quand(v).getTime() <= now && now - quand(v).getTime() < 2 * 86400000).sort((a, b) => b.alarmeValise.localeCompare(a.alarmeValise))[0];
-    if (!due) return;
-    due.alarmeVue = due.alarmeValise; ui.sauverVoyages();
-    await A.ouvrir(due.id);
-    ui.toast('Alarme de valise : vérifie ce qui manque');
   }
   setTimeout(() => demarrer().catch(e => console.warn(e)), 800);
 })();

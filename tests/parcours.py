@@ -262,61 +262,68 @@ with sync_playwright() as p:
     pg.click('#liste-voyages >> text=Athènes'); pg.wait_for_timeout(400)
     vid = pg.evaluate("Od.ui.voyages().find(v => v.titre.includes('Athènes')).id")
     pg.click('[data-al=editer]'); pg.wait_for_timeout(300)
-    ok(pg.locator('.al-form #al-date').count() == 1 and 'version web' in pg.inner_text('.al-form'), 'alarme : formulaire + info version web')
+    ok(pg.locator('.al-form #al-date').count() == 1 and 'bandeau' in pg.inner_text('.al-form'), 'alarme : formulaire + info version web (bandeau)')
     pg.fill('#al-date', '01/01/2020'); pg.fill('#al-heure', ''); pg.type('#al-heure', '1830'); pg.click('.al-form [type=submit]'); pg.wait_for_timeout(300)
     ok(pg.input_value('#al-heure') == '18:30' and 'déjà passée' in pg.inner_text('#al-err'), 'alarme : heure masquée HH:MM, date passée refusée')
     pg.screenshot(path=f'{OUT}/40-alarme-form.png')
     pg.fill('#al-date', '24/12/2099'); pg.click('.al-form [type=submit]'); pg.wait_for_timeout(600)
     ok(pg.evaluate(f"Od.ui.voyages().find(v => v.id === '{vid}').alarmeValise") == '2099-12-24T18:30' and 'Alarme' in pg.inner_text('.al-ligne'), 'alarme : enregistrée (2099-12-24T18:30) et affichée')
+    ok('e-mail' not in pg.inner_text('#f-corps').lower(), 'alarme : plus aucune mention d’e-mail')
     pg.screenshot(path=f'{OUT}/41-alarme.png')
-    # notification simulée (APK récent)
+    # notification simulée (APK récent) : alarme + 2 relances, annulées si tout est coché ou si la liste a été vue
     res = pg.evaluate("""async () => {
       const o = { plugin: Od.plugin, dispo: Od.pluginDispo }, appels = [];
       const ln = { checkPermissions: async () => ({ display: 'granted' }), requestPermissions: async () => ({ display: 'granted' }), createChannel: async c => appels.push(['canal', c.id, c.sound]),
-        cancel: async x => appels.push(['cancel', x.notifications[0].id]), schedule: async x => appels.push(['schedule', x.notifications[0]]), getPending: async () => ({ notifications: [] }), addListener: () => {} };
+        cancel: async x => appels.push(['cancel', x.notifications.map(n => n.id)]), schedule: async x => appels.push(['schedule', x.notifications]), getPending: async () => ({ notifications: [] }), addListener: () => {} };
       Od.pluginDispo = n => n === 'LocalNotifications'; Od.plugin = n => (n === 'LocalNotifications' ? ln : o.plugin(n));
       const v = { id: 'tst1', titre: 'Test', statut: 'prevu', alarmeValise: '2099-01-01T10:00', valise: [{ t: 'Chargeur', ok: false }, { t: 'Passeport', ok: true }] };
       const e1 = await Od.Alarme.planifier(v, { immediat: true });
-      const s = appels.find(a => a[0] === 'schedule');
+      const s = (appels.find(a => a[0] === 'schedule') || [, []])[1];
+      const t0 = new Date('2099-01-01T10:00').getTime();
+      const r = { e1, n: s.length, ecarts: s.map(x => (x.schedule.at.getTime() - t0) / 60000), ids: s.map(x => x.id), extra: s[0] && s[0].extra.voyage, canal: s[0] && s[0].channelId, titre2: s[1] && s[1].title, corps: s[0] && s[0].body };
+      // relance déjà passée : seule la dernière reste
+      const v2 = { ...v, id: 'tst2', alarmeValise: new Date(Date.now() - 40 * 60000).toISOString().slice(0, 16) };
+      v2.alarmeValise = (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + 'T' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'))(new Date(Date.now() - 40 * 60000));
+      appels.length = 0; await Od.Alarme.planifier(v2, { immediat: true });
+      r.restantes = ((appels.find(a => a[0] === 'schedule') || [, []])[1]).map(x => x.title);
+      // liste vue après l'heure → plus rien
+      Od.Alarme.marquerVue(v2); appels.length = 0; await Od.Alarme.planifier(v2, { immediat: true });
+      r.apresVue = appels.map(a => a[0]);
       v.valise[0].ok = true; appels.length = 0;
-      const e2 = await Od.Alarme.planifier(v, { immediat: true });
-      const r = { e1, at: s && s[1].schedule.at.getTime() === new Date('2099-01-01T10:00').getTime(), extra: s && s[1].extra.voyage, canal: s && s[1].channelId, corps: s && s[1].body, e2, apres: appels.map(a => a[0]) };
+      r.e2 = await Od.Alarme.planifier(v, { immediat: true }); r.apres = appels.map(a => a[0]); r.annules = (appels[0] || [, []])[1].length;
       Od.plugin = o.plugin; Od.pluginDispo = o.dispo; return r;
     }""")
-    ok(res['e1'] == 'ok' and res['at'] and res['extra'] == 'tst1' and res['canal'] == 'valise' and '1 élément' in res['corps'], f'notification programmée à l’heure, avec le voyage ({res})')
-    ok(res['e2'] == 'aucune' and res['apres'] == ['cancel'], 'tout coché : notification annulée')
-    # e-mail (script simulé)
-    envois = []
-    pg.route('https://script.google.com/**', lambda r: (envois.append(json.loads(r.request.post_data)), r.fulfill(status=200, content_type='application/json', body='{"ok":true}', headers={'access-control-allow-origin': '*'})))
-    pg.click('#f-fermer'); pg.click('#liste-voyages [data-act=reglages]'); pg.wait_for_timeout(500)
-    pg.fill('#rm-url', 'https://exemple.com/x'); pg.fill('#rm-jeton', 'jeton-test-1234'); pg.click('#rm-ok'); pg.wait_for_timeout(200)
-    ok('script.google.com' in pg.inner_text('#rm-err'), 'réglages e-mail : adresse invalide refusée')
-    pg.fill('#rm-url', 'https://script.google.com/macros/s/TEST-123/exec'); pg.click('#rm-test'); pg.wait_for_timeout(800)
-    ok(envois and envois[-1]['action'] == 'test' and envois[-1]['jeton'] == 'jeton-test-1234' and 'test envoyé' in pg.inner_text('#toast'), 'réglages e-mail : test envoyé au script')
-    pg.screenshot(path=f'{OUT}/42-reglages-mail.png')
-    pg.click('#rm-ok'); pg.wait_for_timeout(1200)
-    prog = [e for e in envois if e.get('action') == 'programmer' and e.get('id') == vid]
-    ok(prog and len(prog[-1]['manquants']) == 13 and prog[-1]['lien'].endswith('ouvrir.html?v=' + vid) and prog[-1]['quand'].startswith('2099-12-24'), 'e-mail : alarme envoyée au script avec ce qui manque')
-    pg.fill('#rm-url', ''); pg.fill('#rm-jeton', ''); pg.click('#rm-ok'); pg.wait_for_timeout(300)
-    pg.unroute('https://script.google.com/**')
-    pg.click('#f-fermer'); pg.wait_for_timeout(200)
+    ok(res['e1'] == 'ok' and res['n'] == 3 and res['ecarts'] == [0, 30, 120] and res['extra'] == 'tst1' and res['canal'] == 'valise' and res['titre2'].startswith('Rappel') and '1 élément' in res['corps'], f'notification + relances 30 min et 2 h ({res})')
+    ok(res['restantes'] == ['Rappel · Valise · Test'], f'relances déjà passées ignorées ({res["restantes"]})')
+    ok(res['apresVue'] == ['cancel'], 'liste vue après l’alarme : relances annulées')
+    ok(res['e2'] == 'aucune' and res['apres'] == ['cancel'] and res['annules'] == 3, 'tout coché : alarme et relances annulées')
     # ouverture sur « ce qui manque »
+    pg.click('#f-fermer'); pg.wait_for_timeout(200)
     pg.evaluate(f"Od.Alarme.ouvrir('{vid}')"); pg.wait_for_timeout(600)
     ok('Ce qui manque encore : 13' in pg.inner_text('#f-corps') and pg.locator('.valise input[type=checkbox]').count() == 13, 'alarme : valise ouverte sur les 13 manquants')
     pg.screenshot(path=f'{OUT}/43-manque.png')
     pg.click('[data-va=tout-voir]'); pg.wait_for_timeout(300)
     ok(pg.locator('.valise input[type=checkbox]').count() == 15, 'alarme : « Tout voir » rend la liste complète')
     pg.click('#f-fermer'); pg.wait_for_timeout(200)
-    # version web : alarme passée → la valise s'ouvre au démarrage, une seule fois
-    pg.evaluate(f"() => {{ const v = Od.ui.voyages().find(v => v.id === '{vid}'); const d = new Date(Date.now() - 3600000); v.alarmeValise = d.toISOString().slice(0, 10) + 'T' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); Od.ui.sauverVoyages(); }}")
-    pg.wait_for_timeout(400); pg.reload(); pg.wait_for_timeout(2500)
-    ok('Ce qui manque encore' in pg.inner_text('#f-corps') and pg.evaluate("document.querySelector('#feuille').classList.contains('ouvert')"), 'web : alarme passée → valise ouverte au démarrage')
-    ok('Alarme passée' in pg.inner_text('#f-corps'), 'web : alarme affichée comme passée')
+    # alarme passée → bandeau sur la carte, ouvre la valise ; reste tant que ce n'est pas coché
+    pg.evaluate(f"() => {{ const v = Od.ui.voyages().find(v => v.id === '{vid}'); const d = new Date(Date.now() - 3600000); v.alarmeValise = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + 'T' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); Od.ui.sauverVoyages(); }}")
+    pg.wait_for_timeout(400); pg.reload(); pg.wait_for_timeout(2000)
+    ok(pg.locator('#alerte-valise').count() == 1 and '13 à vérifier' in pg.inner_text('#alerte-valise'), 'carte : bandeau « 13 à vérifier » après l’heure')
+    ok(not pg.evaluate("document.querySelector('#feuille').classList.contains('ouvert')"), 'démarrage : rien ne s’ouvre tout seul')
+    pg.screenshot(path=f'{OUT}/45-bandeau-valise.png')
+    pg.click('#alerte-valise'); pg.wait_for_timeout(600)
+    ok('Ce qui manque encore' in pg.inner_text('#f-corps') and 'Alarme passée' in pg.inner_text('#f-corps'), 'bandeau : ouvre la valise sur ce qui manque')
+    ok(pg.evaluate(f"(v => v.alarmeVue === v.alarmeValise)(Od.ui.voyages().find(v => v.id === '{vid}'))"), 'liste ouverte : marquée vue (plus de relance)')
+    pg.click('#f-fermer'); pg.click('[data-onglet=carte]'); pg.wait_for_timeout(300)
+    ok(pg.locator('#alerte-valise').count() == 1, 'bandeau toujours là tant que la valise n’est pas cochée')
+    pg.evaluate(f"() => {{ const v = Od.ui.voyages().find(v => v.id === '{vid}'); v.valise.forEach(x => {{ x._ok = x.ok; x.ok = true; }}); Od.ui.sauverVoyages(); }}"); pg.wait_for_timeout(300)
+    ok(pg.locator('#alerte-valise').count() == 0, 'tout coché : bandeau retiré')
+    pg.evaluate(f"() => {{ const v = Od.ui.voyages().find(v => v.id === '{vid}'); v.valise.forEach(x => {{ x.ok = x._ok; delete x._ok; }}); Od.ui.sauverVoyages(); }}"); pg.wait_for_timeout(300)
+    pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
+    pg.click('#liste-voyages >> text=Athènes'); pg.wait_for_timeout(400)
     pg.click('[data-al=suppr]'); pg.wait_for_timeout(300)
-    ok(not pg.evaluate(f"Od.ui.voyages().find(v => v.id === '{vid}').alarmeValise"), 'alarme : supprimée')
+    ok(not pg.evaluate(f"Od.ui.voyages().find(v => v.id === '{vid}').alarmeValise") and pg.locator('#alerte-valise').count() == 0, 'alarme supprimée : plus de bandeau')
     pg.click('#f-fermer'); pg.wait_for_timeout(200)
-    pg.reload(); pg.wait_for_timeout(1500)
-    ok(not pg.evaluate("document.querySelector('#feuille').classList.contains('ouvert')"), 'alarme supprimée : rien ne s’ouvre au démarrage')
     pg.click('[data-onglet=carte]'); pg.wait_for_timeout(300)
 
     # --- Avant de partir et fiche pays ---
@@ -464,7 +471,7 @@ with sync_playwright() as p:
     # --- Mise à jour ---
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
-    ok('dernière version (0.7.1)' in pg.inner_text('#toast'), f"web : déjà à jour → {pg.inner_text('#toast')}")
+    ok('dernière version (0.7.2)' in pg.inner_text('#toast'), f"web : déjà à jour → {pg.inner_text('#toast')}")
     pg.route('**/version.json*', lambda r: r.fulfill(status=200, content_type='application/json', body='{"version":"9.9.0","natif":7}', headers={'access-control-allow-origin': '*'}))
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
     ok('9.9.0' in pg.inner_text('#f-corps'), 'web : nouvelle version proposée')

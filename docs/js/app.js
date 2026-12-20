@@ -568,7 +568,7 @@
   document.querySelectorAll('[data-bientot]').forEach(z => { const [i, t, p] = BIENTOT[z.dataset.bientot]; z.innerHTML = `${ico(i)}<h3>${t}</h3><p>${p}</p>`; });
 
   /* ---------- Tout redessiner ---------- */
-  function tout() { majCarte(); if (onglet === 'voyages') listeVoyages(); if (onglet === 'stats' && Od.Stats) Od.Stats.afficher(); }
+  function tout() { majCarte(); if (Od.Alarme) Od.Alarme.bandeau(); if (onglet === 'voyages') listeVoyages(); if (onglet === 'stats' && Od.Stats) Od.Stats.afficher(); }
 
   /* ---------- Bouton retour Android ---------- */
   function retour() {
