@@ -58,6 +58,8 @@
     surFermeture = fermeture;
   }
   function fermer() {
+    if (Od.Valise) Od.Valise.filtre = null;
+    if (Od.Alarme) Od.Alarme.fermeture();
     $('#feuille').classList.remove('ouvert'); $('#voile').classList.remove('ouvert');
     const f = surFermeture; surFermeture = null; if (f) f();
   }
@@ -235,7 +237,7 @@
     $('#d-suppr').onclick = () => {
       $('#f-pied').innerHTML = `<button class="bouton ligne" id="d-non">Annuler</button><button class="bouton danger" id="d-oui">Supprimer ce voyage</button>`;
       $('#d-non').onclick = () => detailVoyage(id);
-      $('#d-oui').onclick = () => { voyages = voyages.filter(x => x.id !== id); sauver(); fermer(); tout(); toast('Voyage supprimé'); };
+      $('#d-oui').onclick = () => { if (Od.Alarme) Od.Alarme.annuler(v); voyages = voyages.filter(x => x.id !== id); sauver(); fermer(); tout(); toast('Voyage supprimé'); };
     };
   }
 
@@ -550,10 +552,11 @@
     const v = { id: edOrig ? edOrig.id : Od.id(), statut: Od.statutAuto(debut, fin || debut, ed.statut), debut: debut || '', fin: fin || debut || '', etapes, trajets };
     v.titre = (ed.titre || '').trim() || titreAuto(v);
     if (edOrig && edOrig.demo) v.demo = true;
-    if (edOrig) for (const k of ['valise', 'reservations', 'depenses', 'budget', 'avant', 'avantPerso']) if (edOrig[k]) v[k] = edOrig[k];
+    if (edOrig) for (const k of ['valise', 'reservations', 'depenses', 'budget', 'avant', 'avantPerso', 'alarmeValise', 'alarmeVue']) if (edOrig[k]) v[k] = edOrig[k];
     voyages = edOrig ? voyages.map(x => (x.id === v.id ? v : x)) : [...voyages, v];
     const modif = !!edOrig;
     sauver(); ed = null; tout();
+    if (modif && v.alarmeValise && Od.Alarme) Od.Alarme.planifier(v);
     detailVoyage(v.id);
     toast(modif ? 'Voyage modifié' : 'Voyage ajouté');
   }

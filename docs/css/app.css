@@ -335,3 +335,17 @@ button.dep{width:100%;text-align:left;justify-content:space-between}
 .st-mode{display:grid;grid-template-columns:22px 1fr auto 86px;align-items:center;gap:var(--esp-2);min-height:40px;border-bottom:1px solid var(--c-bordure);font-size:var(--t-2);color:var(--c-texte-2)}
 .st-mode svg.i{width:18px;height:18px}
 .st-mode span:last-child{text-align:right;color:var(--c-texte)}
+
+/* Alarme de valise */
+.al-ligne{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 10px;margin-bottom:var(--esp-2);border-radius:var(--rayon-s);background:#f4c46b14;border:1px solid #f4c46b44;font-size:var(--t-2)}
+.al-ligne>svg.i{width:18px;height:18px;color:var(--c-accent);flex:none}
+.al-ligne.passee{background:var(--c-surface);border-color:var(--c-bordure);color:var(--c-texte-2)}
+.al-ligne.passee>svg.i{color:var(--c-texte-2)}
+.al-txt{flex:1;min-width:0}
+.al-txt small{color:var(--c-texte-2)}
+.al-form{padding:var(--esp-3);margin-bottom:var(--esp-3);border-radius:var(--rayon-s);background:var(--c-surface);border:1px solid var(--c-bordure)}
+.al-form .champ input#al-heure{font-variant-numeric:tabular-nums}
+.al-boutons{display:flex;gap:var(--esp-2);flex-wrap:wrap}
+.al-boutons .bouton{flex:1 1 auto}
+.al-info{margin-top:var(--esp-2)}
+.va-manque b{color:var(--c-accent)}

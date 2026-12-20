@@ -211,12 +211,39 @@
         <div class="section-titre">Listes de base</div>
         <button class="bouton ligne" id="rg-valise" style="width:100%">${ico('valise')}Modifier la valise de base</button>
         <button class="bouton ligne" id="rg-avant" style="width:100%;margin-top:8px">${ico('calendrier')}Modifier les préparatifs de base</button>
+        <div class="section-titre">E-mail de rappel (alarme de valise)</div>
+        <p class="ligne-info">Facultatif. Ton script Google envoie l’e-mail à l’heure de l’alarme (à 15 min près), avec ce qui n’était pas encore coché. Mode d’emploi : dossier <b>apps-script</b> du dépôt GitHub.</p>
+        <label class="champ"><span>Adresse du script (…/exec)</span><input type="text" id="rm-url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(Od.Alarme ? Od.Alarme.mail().url : '')}"></label>
+        <label class="champ"><span>Jeton</span><input type="text" id="rm-jeton" autocomplete="off" spellcheck="false" value="${esc(Od.Alarme ? Od.Alarme.mail().jeton : '')}"></label>
+        <p class="erreur" id="rm-err" role="alert"></p>
+        <div class="col-boutons"><button class="bouton ligne" id="rm-ok">Enregistrer</button><button class="bouton ligne" id="rm-test">Envoyer un e-mail de test</button></div>
         <div class="pied">Odyssée v${Od.VERSION}<br>Cartes : Natural Earth · Villes : GeoNames (CC BY 4.0)<br>Polices Jost et Fraunces (OFL) · Icônes Lucide (ISC)</div>`
     });
     $('#rg-exp').onclick = exporter; $('#rg-imp').onclick = restaurer; $('#rg-valise').onclick = modeleValise; $('#rg-avant').onclick = () => modeleAvant();
     if ($('#rg-mdp')) $('#rg-mdp').onclick = changerMdp;
     if ($('#rg-emp-on')) $('#rg-emp-on').onclick = activerEmpreinte;
     if ($('#rg-emp-off')) $('#rg-emp-off').onclick = async () => { await Od.Coffre.desactiverEmpreinte(); ui.toast('Empreinte désactivée'); R.ouvrir(); };
+    const rmLire = () => ({ url: $('#rm-url').value.trim(), jeton: $('#rm-jeton').value.trim() });
+    const rmVerif = m => {
+      if (!m.url && !m.jeton) return '';
+      if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(m.url)) return 'Adresse attendue : https://script.google.com/macros/s/…/exec';
+      if (m.jeton.length < 8) return 'Jeton trop court : copie celui affiché par la fonction « installer » du script.';
+      return '';
+    };
+    $('#rm-ok').onclick = async () => {
+      const m = rmLire(), e = rmVerif(m); $('#rm-err').textContent = e; if (e) return;
+      await Od.Alarme.majMail(m);
+      if (m.url) { for (const v of ui.voyages()) if (v.alarmeValise) await Od.Alarme.planifier(v, { immediat: true }); }
+      ui.toast(m.url ? 'E-mail de rappel enregistré' : 'E-mail de rappel désactivé');
+    };
+    $('#rm-test').onclick = async () => {
+      const m = rmLire(), e = rmVerif(m) || (!m.url ? 'Renseigne d’abord l’adresse et le jeton.' : ''); $('#rm-err').textContent = e; if (e) return;
+      if (!navigator.onLine) { $('#rm-err').textContent = 'Pas de connexion.'; return; }
+      const b = $('#rm-test'); b.disabled = true; b.textContent = 'Envoi…';
+      try { await Od.Alarme.majMail(m); await Od.Alarme.testerMail(); ui.toast('E-mail de test envoyé : regarde ta boîte Gmail'); }
+      catch (x) { $('#rm-err').textContent = 'Échec : ' + (x.message === 'Failed to fetch' ? 'script injoignable (adresse ou déploiement à vérifier)' : x.message); }
+      finally { b.disabled = false; b.textContent = 'Envoyer un e-mail de test'; }
+    };
     $('#f-corps').querySelectorAll('[data-rg]').forEach(b => {
       b.onclick = async () => {
         await Od.Coffre.majReglages({ [b.dataset.rg]: +b.dataset.val });

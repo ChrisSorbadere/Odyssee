@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Ouvrir la valise · Odyssée</title>
+<style>
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#070b1f;color:#eef1ff;font:16px/1.5 system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box}
+  main{max-width:360px}
+  h1{font:600 22px Georgia,serif;color:#f4c46b;margin:0 0 12px}
+  a.b{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;border-radius:24px;background:#f4c46b;color:#1a1406;font-weight:600;text-decoration:none}
+  a.b:active{transform:scale(.96)}
+  a.b:focus-visible{outline:2px solid #eef1ff;outline-offset:3px}
+  p{color:#a3acd4;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Ta valise t’attend</h1>
+  <p id="msg">Ouverture d’Odyssée…</p>
+  <p><a class="b" id="ouvrir" href="#">Ouvrir la valise dans Odyssée</a></p>
+  <p>Si rien ne se passe, ouvre l’appli Odyssée sur ton téléphone : le voyage est dans l’onglet Voyages.</p>
+</main>
+<script>
+  // Lien de l'e-mail de rappel → appli Android (odyssee://valise/<id>)
+  const id = new URLSearchParams(location.search).get('v') || '';
+  const lien = document.getElementById('ouvrir');
+  if (/^[\w-]{1,60}$/.test(id)) {
+    lien.href = 'intent://valise/' + id + '#Intent;scheme=odyssee;package=io.github.chrissorbadere.odyssee;end';
+    if (/Android/i.test(navigator.userAgent)) setTimeout(() => { location.href = lien.href; }, 300);
+  } else {
+    document.getElementById('msg').textContent = 'Lien incomplet.';
+    lien.href = './';
+    lien.textContent = 'Ouvrir Odyssée (web)';
+  }
+</script>
+</body>
+</html>

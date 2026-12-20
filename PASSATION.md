@@ -1,6 +1,6 @@
 # Odyssée — document de passation
 
-Mis à jour le 20 décembre 2026, version en ligne : **0.6.0** (natif 10).
+Mis à jour le 20 décembre 2026, version en ligne : **0.7.0** (natif 10 ; l'alarme de valise demande l'APK 0.7.0).
 À lire en premier dans toute nouvelle conversation, avec `PIEGES.md` (section « À retenir »).
 
 ## 1. Pour démarrer une nouvelle conversation
@@ -19,6 +19,7 @@ Ensuite, côté Claude :
 Carnet de voyage personnel de Chris, hors ligne, en français.
 - **Carte** : globe « Nuit étoilée » (orthographique) et vue « Atlas » (NaturalEarth1), zoom, pays et villes visités, arcs par trajet, escales (visitée en turquoise, non visitée en anneau gris).
 - **Voyages** : liste filtrable, fiche détaillée (itinéraire, Avant de partir, Réservations, Budget, Valise, Notes), saisie simplifiée.
+- **Alarme de valise** (v0.7.0) : une par voyage (jour + heure). Notification Android (plugin LocalNotifications, canal `valise`, son `res/raw/valise.wav`, icône `ic_stat_odyssee`) ; toucher la notification ouvre la valise sur « ce qui manque ». E-mail facultatif via le Google Apps Script de Chris (`apps-script/`, adresse + jeton dans Réglages, clé IndexedDB `rappel-mail`, file `rappel-file`). Sans le plugin (web, ancien APK) : la valise s'ouvre à la première ouverture après l'heure.
 - **Stats** : pays, villes, continents, années, transports, records, pays à venir.
 - **Notes**, **Liens** (30 liens conseillés), **Coffre** (documents officiels chiffrés, scans, alertes d'échéance, empreinte).
 - **Réglages** : sauvegarde chiffrée (export/import, fichier ou texte), valise de base, préparatifs de base, mot de passe et empreinte du coffre.
@@ -38,7 +39,9 @@ Adresses :
 | `docs/js/app.js` | Navigation par onglets (`ONGLETS`), feuilles (`ui.ouvrir/fermer`), liste et fiche de voyage, éditeur simplifié, fiches pays et ville, toasts. Exporte `Od.ui`. |
 | `docs/js/stats.js` | Onglet Statistiques (`Od.Stats.calculer/afficher`). |
 | `docs/js/avant.js` | « Avant de partir » : liste de base modifiable (`avant-modele`) + ajouts propres au voyage (`v.avantPerso`), cases (`v.avant`). |
-| `docs/js/valise.js` | Valise par voyage, copiée du modèle de base, bouton « + base ». |
+| `docs/js/valise.js` | Valise par voyage, copiée du modèle de base, bouton « + base », vue « ce qui manque » (`Od.Valise.filtre`). |
+| `docs/js/alarme.js` | Alarme de valise : notification, e-mail (file d'attente rejouée au retour du réseau), lien `odyssee://valise/<id>` (page `docs/ouvrir.html`). |
+| `apps-script/` | Script Google d'envoi des e-mails de rappel + mode d'emploi (`LISEZMOI.md`). Jeton dans les propriétés du script, jamais dans le dépôt. |
 | `docs/js/preparation.js` | Réservations (photos `photo:<id>`), budget, dépenses, taux BCE (Frankfurter) + taux perso. |
 | `docs/js/pays.js` | Fiche pratique par pays (capitale, monnaie, langues, indicatif, décalage, conduite, urgences) + liens France Diplomatie. |
 | `docs/js/coffre.js` | Coffre chiffré (scans `scan:<id>`, alertes en clair `coffre-alertes`, verrou, empreinte). |
@@ -51,7 +54,7 @@ Adresses :
 | `android/` | Projet Capacitor versionné (appId `io.github.chrissorbadere.odyssee`). |
 | `.github/workflows/` | `web.yml` (paquet de mise à jour web), `apk.yml` (APK signé), `preuve-apk.yml` (APK minimal pour l'Android Developer Console). |
 
-Clés IndexedDB principales : `voyages`, `notes`, `liens`, `liens-vus`, `valise-modele`, `avant-modele`, `coffre-*`, `coffre-reglages`, `coffre-alertes`, `scan:<id>`, `photo:<id>`, `reglages`, `taux`, `taux-perso`, `derniere-sauvegarde`.
+Clés IndexedDB principales : `voyages`, `notes`, `liens`, `liens-vus`, `valise-modele`, `avant-modele`, `coffre-*`, `coffre-reglages`, `coffre-alertes`, `scan:<id>`, `photo:<id>`, `reglages`, `taux`, `taux-perso`, `derniere-sauvegarde`, `rappel-mail`, `rappel-file`. Champs voyage de l'alarme : `alarmeValise` ('AAAA-MM-JJTHH:MM', heure locale), `alarmeVue`.
 
 ## 4. Publier une modification (checklist)
 
@@ -72,7 +75,7 @@ Clés IndexedDB principales : `voyages`, `notes`, `liens`, `liens-vus`, `valise-
 - L'APK lit `https://raw.githubusercontent.com/ChrisSorbadere/Odyssee/main/docs/version.json`.
 - Si `build installé ≥ natif` et version plus récente : LiveUpdate télécharge le zip de la release `web-v<version>`, `setNextBundle`, puis recharge.
 - `natif` reste à **10** : ne le relever que si l'appli ne peut vraiment pas fonctionner sans un nouvel APK.
-- Plugins natifs : App, LiveUpdate, NativeBiometric, Filesystem, Share. Toujours via `Od.plugin('Nom')` et tester `Od.pluginDispo('Nom')` avec une solution de repli (ex. sauvegarde en texte à copier).
+- Plugins natifs : App, LiveUpdate, NativeBiometric, Filesystem, Share, LocalNotifications (depuis l'APK 0.7.0, permission `USE_EXACT_ALARM`). Toujours via `Od.plugin('Nom')` et tester `Od.pluginDispo('Nom')` avec une solution de repli (ex. sauvegarde en texte à copier).
 - Historique : sur son téléphone, installer un APK par-dessus échouait au début (il fallait désinstaller, ce qui efface les données). Depuis la v0.5.4, l'installation par-dessus a fonctionné et conservé ses données (même clé de signature). Par précaution, avant tout nouvel APK, lui faire **exporter une sauvegarde**.
 - Android répond « Share canceled » même quand le fichier a bien été enregistré : traité comme un succès incertain (v0.5.6).
 

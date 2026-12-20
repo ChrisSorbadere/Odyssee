@@ -13,6 +13,10 @@
     "LiveUpdate": {
       "readyTimeout": 10000,
       "autoDeleteBundles": true
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_odyssee",
+      "iconColor": "#f4c46b"
     }
   }
 }
