@@ -14,8 +14,10 @@
   const natif = Od.natif;
   const LU = () => Od.plugin('LiveUpdate');
 
-  // l'appli démarre bien : pas de retour arrière vers la version précédente
-  if (natif()) { try { LU().ready().catch(() => {}); } catch {} }
+  // « prêt » seulement si l'appli a vraiment démarré : sinon, retour automatique à la version précédente
+  const ESSAI = 'odyssee_maj_essai';
+  const essai = { lire: () => { try { return localStorage.getItem(ESSAI); } catch { return null; } }, noter: v => { try { v ? localStorage.setItem(ESSAI, v) : localStorage.removeItem(ESSAI); } catch {} } };
+  Od.demarre.then(ok => { if (ok && natif()) { try { LU().ready().catch(() => {}); } catch {} } });
 
   const plusRecente = (a, b) => {
     const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
@@ -60,9 +62,11 @@
     await LU().setNextBundle({ bundleId: r.version });
     prets.add(r.version);
   }
+  const redemarrer = v => { essai.noter(v); LU().reload(); };
+  if (essai.lire() === Od.VERSION) essai.noter(null);
   async function installerPaquet(r) {
     ui.toast('Téléchargement de la version ' + r.version + '…');
-    try { await preparerPaquet(r); ui.toast('Redémarrage…'); setTimeout(() => LU().reload(), 400); }
+    try { await preparerPaquet(r); ui.toast('Redémarrage…'); setTimeout(() => redemarrer(r.version), 400); }
     catch (e) { ui.toast('Mise à jour impossible : ' + (e.message || e)); }
   }
 
@@ -105,7 +109,7 @@
     const go = () => { if (!fait) { fait = true; location.reload(); } };
     navigator.serviceWorker.addEventListener('controllerchange', go);
     try { await reg.update(); } catch {}
-    setTimeout(go, 4000);
+    setTimeout(go, reg.installing ? 60000 : 4000); // réseau lent : on laisse le temps au téléchargement
   }
 
   /** Bouton « Rechercher une mise à jour » */
@@ -144,9 +148,15 @@
       const r = await chercher();
       if (r.type === 'aucune') { masquerBandeau(); return 'aucune'; }
       if (r.type === 'paquet') {
+        if (essai.lire() === r.version) return 'refusee'; // déjà essayée, elle n'a pas démarré : seulement par le bouton
         await preparerPaquet(r); // téléchargée en arrière-plan
-        if (!M._touche && !ui.ouverte()) { ui.toast(`Mise à jour vers la version ${r.version}…`); setTimeout(() => LU().reload(), 900); return 'appliquee'; }
-        bandeau(`Version ${r.version} prête`, 'Redémarrer', () => LU().reload());
+        const proposerRedemarrage = () => bandeau(`Version ${r.version} prête`, 'Redémarrer', () => redemarrer(r.version));
+        if (!M._touche && !ui.ouverte()) {
+          ui.toast(`Mise à jour vers la version ${r.version}…`);
+          await new Promise(o => setTimeout(o, 900));
+          if (!M._touche && !ui.ouverte()) { redemarrer(r.version); return 'appliquee'; } // rien touché entre-temps
+        }
+        proposerRedemarrage();
         return 'bandeau';
       }
       if (r.type === 'web' && !M._touche && !ui.ouverte()) { rechargerWeb(); return 'appliquee'; }

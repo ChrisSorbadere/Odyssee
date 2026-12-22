@@ -1,5 +1,7 @@
 # Odyssée — Cahier des charges
-Version : 1.1 — 13 décembre 2026
+Version : 1.2 — 22 décembre 2026
+
+> **0.8.0** : le coffre-fort est retiré à la demande de Chris (il utilise une autre appli). Les passages qui le décrivent ne s'appliquent plus.
 
 ## 1. But
 Garder en un seul endroit, beau et rapide, la mémoire de mes voyages (carte, trajets, souvenirs), mes documents importants et mes outils pour préparer un voyage. Aujourd'hui, ces informations sont éparpillées (mémoire, photos, papiers, favoris).

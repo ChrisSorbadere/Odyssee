@@ -1,7 +1,7 @@
 /* Odyssée — données : stockage, villes, pays, calculs */
 'use strict';
 const Od = window.Od = {};
-Od.VERSION = '0.7.2';
+Od.VERSION = '0.8.0';
 
 /* ---------- Utilitaires ---------- */
 Od.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -82,7 +82,28 @@ Od.masqueDate = (txt, precision) => {
   if (precision === 'mois') return c.length > 2 ? c.slice(0, 2) + '/' + c.slice(2) : c;
   return [c.slice(0, 2), c.slice(2, 4), c.slice(4)].filter(Boolean).join('/');
 };
+/** Date du jour à l'heure du téléphone (pas en heure universelle) */
+Od.isoLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+Od.auj = () => Od.isoLocal(new Date());
+Od.heureLocale = (d = new Date()) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+/** Jour + mois courts ; l'année est ajoutée dès que la date n'est pas proche */
+Od.dateCourte = (d, semaine = false) => {
+  const loin = d.getFullYear() !== new Date().getFullYear() || Math.abs(d - Date.now()) > 180 * 864e5;
+  return d.toLocaleDateString('fr-FR', { ...(semaine ? { weekday: 'short' } : {}), day: 'numeric', month: 'short', ...(loin ? { year: 'numeric' } : {}) });
+};
+const jourA = s => new Date(s + 'T12:00:00');
+Od.ecartJours = (a, b) => Math.round((jourA(b) - jourA(a)) / 864e5);
+Od.ajouterJours = (s, n) => { const d = jourA(s); d.setDate(d.getDate() + n); return Od.isoLocal(d); };
+/** Voyage en cours aujourd'hui (dates au jour près) : { jour, total }, sinon null */
+Od.enCours = v => {
+  if (Od.precision(v.debut) !== 'jour') return null;
+  const fin = Od.precision(v.fin) === 'jour' ? v.fin : v.debut, auj = Od.auj();
+  return v.debut <= auj && auj <= fin ? { jour: Od.ecartJours(v.debut, auj) + 1, total: Od.ecartJours(v.debut, fin) + 1 } : null;
+};
 Od.dans = s => {
+  const now = new Date();
+  if (Od.precision(s) === 'annee') { const n = +s - now.getFullYear(); return n <= 0 ? 'cette année' : n === 1 ? 'l’an prochain' : `dans ${n} ans`; }
+  if (Od.precision(s) === 'mois') { const n = (+s.slice(0, 4) - now.getFullYear()) * 12 + +s.slice(5, 7) - 1 - now.getMonth(); return n <= 0 ? 'ce mois-ci' : n === 1 ? 'le mois prochain' : n < 18 ? `dans ${n} mois` : `dans ${Math.round(n / 12)} ans`; }
   const j = Math.round((new Date(Od.debutPeriode(s) + 'T12:00:00') - new Date(new Date().toDateString() + ' 12:00')) / 864e5);
   if (j <= 0) return j === 0 ? "aujourd'hui" : 'en cours';
   if (j === 1) return 'demain';
@@ -99,13 +120,13 @@ Od.plugin = nom => (Od.natif() ? (plugins[nom] || (plugins[nom] = Capacitor.regi
 
 /* ---------- Icônes (tracés Lucide, licence ISC) ---------- */
 const P = {
+  precedent: '<path d="m15 18-6-6 6-6"/>',
   suivant: '<path d="m9 18 6-6-6-6"/>',
   reveil: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3M6.4 18.7 4 21M17.6 18.7 20 21"/>',
   carte: '<path d="M14.1 6 9.9 4 3 6v14l6.9-2 4.2 2L21 18V4z"/><path d="M9.9 4v14M14.1 6v14"/>',
   stats: '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
   voyages: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
   notes: '<path d="M6 3h11a2 2 0 0 1 2 2v16H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M8 8h7M8 12h7M8 16h4"/>',
-  coffre: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
   liens: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   avion: '<path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2Z"/>',
   train: '<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 10h14M12 3v7M8 21l2-4M16 21l-2-4"/><circle cx="8.5" cy="13.5" r=".5"/><circle cx="15.5" cy="13.5" r=".5"/>',
@@ -117,6 +138,7 @@ const P = {
   centre: '<path d="M2 12h3M19 12h3M12 2v3M12 19v3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/>',
   filtre: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', moins: '<path d="M5 12h14"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  billet: '<path d="M3 6h18v3a3 3 0 0 0 0 6v3H3v-3a3 3 0 0 0 0-6zM14 6v12"/>',
   poubelle: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   crayon: '<path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
   oeil: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
@@ -128,9 +150,8 @@ const P = {
   empreinte: '<path d="M12 10a2 2 0 0 0-2 2c0 1 0 3.5-.6 5.5M14 13.1c0 2.4 0 6.4-1 8.9M17.3 21.5c.1-.6.4-2.3.5-3M2 12a10 10 0 0 1 18-6M2 16h.01M21.8 16c.2-2 .1-5.4 0-6M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .3-2M8.7 22c.2-.7.4-1.4.5-2.1M9 6.8a6 6 0 0 1 9 5.2v2"/>',
   copier: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   alerte: '<path d="m21.7 18-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3Z"/><path d="M12 9v4M12 17h.01"/>',
-  valise: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M8 7v13M16 7v13"/>',
   document: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
-  ouvert: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 7.8-1.3"/>',
+  valise: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M8 7v13M16 7v13"/>',
   lit: '<path d="M2 4v16M2 8h18a2 2 0 0 1 2 2v10M2 17h20M6 8v9"/>',
   etoile: '<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>'
 };
@@ -142,63 +163,73 @@ Od.COUL_NUIT = { avion: '#f4c46b', train: '#7fd6c2', voiture: '#f08a7e', bateau:
 Od.COUL_ESCALE = { nuit: { etape: '#fff6dc', vis: '#7fd6c2', non: '#8f9bc9' }, atlas: { etape: '#f7f6ef', vis: '#3f9a87', non: '#8a9a96' } };
 Od.COUL_ATLAS = { avion: '#1f3b3a', train: '#c47a12', voiture: '#7a5c8c', bateau: '#2f6f9f', bus: '#a0522d', autre: '#5d6f6b' };
 
-/* ---------- Stockage (IndexedDB, repli localStorage) ---------- */
-const BASE = 'odyssee', MAGASIN = 'kv';
-let dbp = null;
-function db() {
-  if (!dbp) dbp = new Promise((ok, ko) => {
-    if (!window.indexedDB) return ko(new Error('pas d’IndexedDB'));
-    const r = indexedDB.open(BASE, 1);
-    r.onupgradeneeded = () => r.result.createObjectStore(MAGASIN);
-    r.onsuccess = () => ok(r.result);
-    r.onerror = () => ko(r.error);
-  });
-  return dbp;
-}
-Od.lire = async (cle, defaut) => {
-  try {
-    const d = await db();
-    return await new Promise((ok, ko) => {
-      const r = d.transaction(MAGASIN).objectStore(MAGASIN).get(cle);
-      r.onsuccess = () => ok(r.result === undefined ? defaut : r.result);
+/* ---------- Stockage (IndexedDB) ----------
+   Règle : une lecture ratée n'est jamais prise pour « rien d'enregistré ». Dans ce cas, Od.panne est rempli,
+   toute écriture est refusée et l'interface affiche un écran d'erreur (voir app.js). */
+const BASE = 'odyssee', SECOURS = 'odyssee-secours', MAGASIN = 'kv';
+Od.panne = null;
+Od.nonEcrits = new Map();   // clé → valeur : ce qui n'a pas pu être enregistré
+Od.surEchec = () => {};     // branché par l'interface
+const bases = {};
+function db(nom = BASE) {
+  if (!bases[nom]) {
+    bases[nom] = new Promise((ok, ko) => {
+      const r = indexedDB.open(nom, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(MAGASIN);
+      r.onsuccess = () => ok(r.result);
       r.onerror = () => ko(r.error);
+      r.onblocked = () => ko(new Error('base occupée'));
     });
-  } catch {
-    try { const v = localStorage.getItem('od_' + cle); return v == null ? defaut : JSON.parse(v); } catch { return defaut; }
+    bases[nom].catch(() => { delete bases[nom]; });
+  }
+  return bases[nom];
+}
+/** Transaction terminée seulement quand tout est réellement écrit (onabort : mémoire pleine) */
+async function transaction(mode, f, nom) {
+  const d = await db(nom);
+  return new Promise((ok, ko) => {
+    const t = d.transaction(MAGASIN, mode); let res;
+    t.oncomplete = () => ok(res && 'result' in res ? res.result : undefined);
+    t.onerror = () => ko(t.error || new Error('écriture refusée'));
+    t.onabort = () => ko(t.error || new Error('enregistrement interrompu'));
+    try { res = f(t.objectStore(MAGASIN)); } catch (e) { try { t.abort(); } catch {} ko(e); }
+  });
+}
+const attendre = ms => new Promise(o => setTimeout(o, ms));
+Od.lire = async (cle, defaut) => {
+  for (let i = 0; ; i++) {
+    try { const v = await transaction('readonly', s => s.get(cle)); return v === undefined ? defaut : v; }
+    catch (e) { if (i < 2) { await attendre(150 * (i + 1)); continue; } console.warn('lecture impossible', cle, e); Od.panne = Od.panne || e; return defaut; }
   }
 };
+/** Rend true si c'est vraiment enregistré, false sinon (l'interface est prévenue) */
 Od.ecrire = async (cle, val) => {
   try {
-    const d = await db();
-    await new Promise((ok, ko) => {
-      const t = d.transaction(MAGASIN, 'readwrite');
-      t.objectStore(MAGASIN).put(val, cle);
-      t.oncomplete = ok; t.onerror = () => ko(t.error);
-    });
-  } catch {
-    try { localStorage.setItem('od_' + cle, JSON.stringify(val)); } catch (e) { console.warn('stockage impossible', e); }
-  }
+    if (Od.panne) throw Od.panne;
+    await transaction('readwrite', s => { s.put(val, cle); if (cle === 'voyages' || cle === 'notes') s.put(Date.now(), 'derniere-modif'); });
+    Od.nonEcrits.delete(cle); return true;
+  } catch (e) { Od.nonEcrits.set(cle, val); Od.surEchec(e); return false; }
 };
-Od.supprimer = async cle => {
-  try { const b = await db(); await new Promise((ok, ko) => { const t = b.transaction(MAGASIN, 'readwrite'); t.objectStore(MAGASIN).delete(cle); t.oncomplete = ok; t.onerror = () => ko(t.error); }); } catch {}
-};
-/** Toutes les entrées [clé, valeur] (sauvegarde) */
-Od.lireTout = async () => {
-  const b = await db();
+Od.reessayer = async () => { for (const [c, v] of [...Od.nonEcrits]) if (!await Od.ecrire(c, v)) return false; return true; };
+Od.supprimer = async cle => { if (Od.panne) return; try { await transaction('readwrite', s => { s.delete(cle); }); } catch (e) { console.warn(e); } };
+Od.cles = () => transaction('readonly', s => s.getAllKeys());
+/** Toutes les entrées [clé, valeur] */
+Od.lireTout = async nom => {
+  const d = await db(nom);
   return new Promise((ok, ko) => {
-    const res = [], r = b.transaction(MAGASIN).objectStore(MAGASIN).openCursor();
+    const res = [], r = d.transaction(MAGASIN).objectStore(MAGASIN).openCursor();
     r.onsuccess = () => { const c = r.result; if (c) { res.push([c.key, c.value]); c.continue(); } else ok(res); };
     r.onerror = () => ko(r.error);
   });
 };
-/** Remplace tout le contenu (restauration) */
-Od.remplacerTout = async entrees => {
-  const b = await db();
-  await new Promise((ok, ko) => {
-    const t = b.transaction(MAGASIN, 'readwrite'), s = t.objectStore(MAGASIN);
-    s.clear(); for (const [k, v] of entrees) s.put(v, k);
-    t.oncomplete = ok; t.onerror = () => ko(t.error);
-  });
+/** Remplace tout le contenu d'un coup : si quelque chose échoue, l'ancien contenu reste */
+Od.remplacerTout = (entrees, nom) => transaction('readwrite', s => { s.clear(); for (const [k, v] of entrees) s.put(v, k); }, nom);
+/* Copie de secours, faite juste avant une restauration */
+Od.secours = {
+  garder: async () => { const l = await Od.lireTout(); await Od.remplacerTout([...l, ['__date', Date.now()]], SECOURS); },
+  date: async () => { try { const l = await indexedDB.databases(); if (!l.some(b => b.name === SECOURS)) return 0; return await transaction('readonly', s => s.get('__date'), SECOURS) || 0; } catch { return 0; } },
+  reprendre: async () => { const l = (await Od.lireTout(SECOURS)).filter(([k]) => k !== '__date'); await Od.remplacerTout(l); await Od.secours.effacer(); },
+  effacer: () => Od.remplacerTout([], SECOURS)
 };
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
@@ -206,6 +237,10 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 Od.nomsPays = {};
 Od.chargerNomsPays = async () => { Od.nomsPays = await (await fetch('./data/noms-pays.json')).json(); };
 Od.nomPays = cc => Od.nomsPays[cc] || cc;
+/* Outre-mer français : comptés avec la France ; les six premiers font partie de l'Union européenne */
+Od.OUTRE_MER_UE = new Set(['MQ', 'GP', 'RE', 'GF', 'YT', 'MF']);
+Od.OUTRE_MER = new Set([...Od.OUTRE_MER_UE, 'BL', 'PM', 'WF', 'PF', 'NC', 'TF']);
+Od.etat = cc => (Od.OUTRE_MER.has(cc) ? 'FR' : cc);
 
 /* ---------- Villes (base hors ligne) ---------- */
 let villes = null, villesP = null;
@@ -216,10 +251,16 @@ Od.chargerVilles = () => villesP || (villesP = fetch('./data/villes.txt').then(r
   });
   return villes;
 }));
+/* Lieux ajoutés à la main (absents de la base) : proposés en premier */
+Od.lieux = [];
+Od.lire('lieux', []).then(l => { if (Array.isArray(l)) Od.lieux = l; });
+Od.ajouterLieu = async l => { Od.lieux = [...Od.lieux.filter(x => !(Od.norm(x.n) === Od.norm(l.n) && Od.distance(x, l) < 30)), l]; return Od.ecrire('lieux', Od.lieux); };
+Od.villeProche = async p => { await Od.chargerVilles(); let m = null, dm = 1e9; for (const v of villes) { if (Math.abs(v.lat - p.lat) > 8) continue; const d = Od.distance(v, p); if (d < dm) { dm = d; m = v; } } return m && { n: m.fr || m.n, cc: m.cc, d: dm }; };
 Od.chercherVilles = async (q, max = 15) => {
   const s = Od.norm(q);
   if (s.length < 2) return [];
   await Od.chargerVilles();
+  const perso = Od.lieux.filter(l => Od.norm(l.n).startsWith(s));
   const debut = [], contient = [];
   for (const v of villes) {
     const a = v.k2 && v.k2.startsWith(s), b = v.k1.startsWith(s);
@@ -228,14 +269,17 @@ Od.chercherVilles = async (q, max = 15) => {
   }
   // les noms français exacts d'abord, puis par population (ordre du fichier)
   debut.sort((x, y) => (y.k2 === s || y.k1 === s) - (x.k2 === s || x.k1 === s));
-  return [...debut, ...contient].slice(0, max).map(v => ({ n: v.fr || v.n, cc: v.cc, lat: v.lat, lon: v.lon, pop: v.pop, pres: v.pres }));
+  return [...perso, ...[...debut, ...contient].slice(0, max)].map(v => v.perso ? { ...v } : ({ n: v.fr || v.n, cc: v.cc, lat: v.lat, lon: v.lon, pop: v.pop, pres: v.pres }));
 };
-/** Ville dont le nom correspond exactement au texte tapé (la plus peuplée), sinon null */
+/** Ville portant exactement ce nom. S'il y en a plusieurs de taille comparable : { choix: [...] } (à préciser) */
 Od.villeExacte = async texte => {
   const s = Od.norm(texte);
   if (s.length < 2) return null;
-  const r = await Od.chercherVilles(texte, 40);
-  return r.find(v => Od.norm(v.n) === s) || null;
+  const l = (await Od.chercherVilles(texte, 40)).filter(v => Od.norm(v.n) === s);
+  if (!l.length) return null;
+  if (l[0].perso) return l[0];
+  l.sort((a, b) => b.pop - a.pop);
+  return l.length === 1 || l[0].pop >= 20 * Math.max(1, l[1].pop) ? l[0] : { choix: l };
 };
 Od.habitants = p => !p ? '' : p >= 1e6 ? `${(p / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} M hab.` : `${Od.nombre(p >= 10000 ? Math.round(p / 1000) * 1000 : Math.round(p / 100) * 100)} hab.`;
 
@@ -246,7 +290,15 @@ Od.distance = (a, b) => {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 };
-Od.cleVille = v => `${v.n}|${v.cc}`;
+/** Clé d'une ville. Même nom et même pays à plus de 30 km : ce sont deux villes différentes */
+const homonymes = new Map();
+Od.cleVille = v => {
+  const k = `${v.n}|${v.cc}`;
+  let l = homonymes.get(k); if (!l) homonymes.set(k, l = []);
+  let i = l.findIndex(p => Od.distance(p, v) < 30);
+  if (i < 0) { l.push({ lat: v.lat, lon: v.lon }); i = l.length - 1; }
+  return i ? `${k}|${i + 1}` : k;
+};
 /** Points d'un trajet i (étape, escales…, étape) */
 Od.pointsTrajet = (v, i) => [v.etapes[i], ...((v.trajets[i] && v.trajets[i].escales) || []).map(e => e.ville), v.etapes[i + 1]].filter(Boolean);
 /** Tronçons d'un trajet : chaque escale peut avoir son propre transport pour la suite (escale.mode) */
@@ -270,24 +322,33 @@ Od.bilan = voyages => {
   const villes = new Map(), pays = new Set(), kmMode = {};
   let km = 0, trajets = 0;
   for (const v of faits) {
-    for (const c of Od.villesVoyage(v)) { villes.set(Od.cleVille(c), c); pays.add(c.cc); }
+    for (const c of Od.villesVoyage(v)) { villes.set(Od.cleVille(c), c); pays.add(Od.etat(c.cc)); }
     v.trajets.forEach((t, i) => {
       for (const s of Od.segmentsTrajet(v, i)) { const d = Od.distance(s.de, s.a); km += d; kmMode[s.mode] = (kmMode[s.mode] || 0) + d; }
       trajets++;
     });
   }
   const prevus = new Set();
-  voyages.filter(v => v.statut === 'prevu').forEach(v => Od.villesVoyage(v).forEach(c => { if (!pays.has(c.cc)) prevus.add(c.cc); }));
+  voyages.filter(v => v.statut === 'prevu').forEach(v => Od.villesVoyage(v).forEach(c => { if (!pays.has(Od.etat(c.cc))) prevus.add(Od.etat(c.cc)); }));
   return { villes, pays, prevus, km, kmMode, trajets, voyages: faits.length, pct: pays.size / Od.NB_PAYS_MONDE * 100 };
 };
 /** Statut déduit des dates : terminé → réalisé ; à venir ou en cours → prévu ; sans date → inchangé */
 Od.statutAuto = (debut, fin, statut) => {
   if (!debut) return statut;
-  const auj = new Date().toISOString().slice(0, 10);
+  const auj = Od.auj();
   return Od.finPeriode(fin || debut) < auj ? 'fait' : 'prevu';
 };
 Od.annee = v => (v.debut || '').slice(0, 4);
 Od.resumeItineraire = v => v.etapes.map(e => e.n).join(' → ');
+
+/* ---------- Réservations : la prochaine, pour le mode voyage ---------- */
+Od.prochaineResa = v => {
+  const auj = Od.auj(), h = Od.heureLocale(), l = (v.reservations || []).filter(r => r.date);
+  const cle = r => `${r.date} ${r.heure || '23:59'}`;
+  const suite = l.filter(r => cle(r) >= `${auj} ${h}`).sort((a, b) => cle(a).localeCompare(cle(b)))[0];
+  return suite || l.filter(r => r.type === 'logement' && r.dateFin && r.date <= auj && auj <= r.dateFin)[0] || null;
+};
+Od.jourRelatif = iso => { const n = Od.ecartJours(Od.auj(), iso); return n === 0 ? 'Aujourd’hui' : n === 1 ? 'Demain' : n === -1 ? 'Hier' : n > 1 && n < 45 ? `Dans ${n} jours` : ''; };
 
 /* ---------- Exemple (pour découvrir l'appli) ---------- */
 Od.exemple = () => {

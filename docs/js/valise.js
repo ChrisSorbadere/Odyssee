@@ -48,7 +48,10 @@
     const a = b.dataset.va;
     if (a === 'tout-voir') { V.filtre = null; rafraichir(id); return; }
     if (a === 'creer') v.valise = modele.map(t => ({ t, ok: false }));
-    else if (a === 'suppr') v.valise.splice(+b.dataset.i, 1);
+    else if (a === 'suppr') {
+      const i = +b.dataset.i, [x] = v.valise.splice(i, 1);
+      ui.annulable(`« ${x.t} » retiré`, () => { v.valise.splice(i, 0, x); enregistrer(v); if (ui.ouverte()) rafraichir(id); });
+    }
     else if (a === 'raz') v.valise.forEach(x => { x.ok = false; });
     else if (a === 'base') { const t = v.valise[+b.dataset.i].t; V.majModele([...modele, t]); ui.toast(`« ${t} » ajouté à la liste de base`); }
     enregistrer(v); rafraichir(id);
@@ -58,8 +61,7 @@
     const id = c.closest('[data-v]').dataset.v, v = trouver(id); if (!v) return;
     v.valise[+c.dataset.i].ok = c.checked;
     c.nextElementSibling.classList.toggle('fait', c.checked);
-    const t = document.querySelector('#f-corps [data-va-titre] .num');
-    if (t) t.textContent = `${v.valise.filter(x => x.ok).length}/${v.valise.length}`;
+    document.querySelectorAll('#f-corps [data-va-titre] .num, #f-corps [data-aller="valise"] .num').forEach(t => { t.textContent = `${v.valise.filter(x => x.ok).length}/${v.valise.length}`; });
     enregistrer(v);
   });
   $('#f-corps').addEventListener('submit', e => {

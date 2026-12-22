@@ -64,11 +64,12 @@
         const V = villes.get(kv) || { c, fois: 0, jours: 0, annees: new Set() };
         if (!vuVilles.has(kv)) { V.fois++; V.annees.add(an); vuVilles.add(kv); }
         if (j) V.jours += j; villes.set(kv, V);
-        const P = pays.get(c.cc) || { cc: c.cc, fois: 0, jours: 0, annees: new Set(), villes: new Set() };
-        if (!vuPays.has(c.cc)) { P.fois++; P.annees.add(an); vuPays.add(c.cc); }
-        if (j) P.jours += j; P.villes.add(kv); pays.set(c.cc, P);
-        A.pays.add(c.cc);
-        if (!premiere.has(c.cc)) { premiere.set(c.cc, an); A.nouveaux.add(c.cc); }
+        const cc = Od.etat(c.cc), P = pays.get(cc) || { cc, fois: 0, jours: 0, annees: new Set(), villes: new Set(), terr: new Set() };
+        if (!vuPays.has(cc)) { P.fois++; P.annees.add(an); vuPays.add(cc); }
+        if (cc !== c.cc) P.terr.add(c.cc);
+        if (j) P.jours += j; P.villes.add(kv); pays.set(cc, P);
+        A.pays.add(cc);
+        if (!premiere.has(cc)) { premiere.set(cc, an); A.nouveaux.add(cc); }
         if (chez) garde('loin', Od.distance(chez, c), { c, v });
         garde('nord', c.lat, { c, v }); garde('sud', c.lat, { c, v }, false); garde('est', c.lon, { c, v }); garde('ouest', c.lon, { c, v }, false);
       }
@@ -86,7 +87,7 @@
     const continents = new Map();
     for (const P of pays.values()) { const co = (infos[P.cc] || {}).co || '?'; continents.set(co, (continents.get(co) || 0) + 1); }
     const prevus = new Set();
-    voyages.filter(v => v.statut === 'prevu').forEach(v => sejours(v).forEach(({ c }) => { if (!pays.has(c.cc) && !(chez && c.cc === chez.cc)) prevus.add(c.cc); }));
+    voyages.filter(v => v.statut === 'prevu').forEach(v => sejours(v).forEach(({ c }) => { const cc = Od.etat(c.cc); if (!pays.has(cc) && !(chez && cc === Od.etat(chez.cc))) prevus.add(cc); }));
     return { faits, pays, villes, annees, modes, moisDep, jours, sansDates, km, rec, continents, prevus, chez };
   };
 
@@ -97,7 +98,7 @@
 
   S.afficher = () => {
     const z = $('#liste-stats'); if (!z) return;
-    const t = S.calculer(ui.voyages());
+    const t = S.calculer(ui.voyages()), bilan = Od.bilan(ui.voyages());
     if (!t.faits.length) {
       z.innerHTML = `<div class="bientot" style="padding-top:60px">${ico('stats')}<h3>Pas encore de statistiques</h3><p>Elles apparaîtront dès ton premier voyage réalisé.</p></div>`;
       return;
@@ -106,14 +107,14 @@
     const villes = [...t.villes.values()].sort((a, b) => b.fois - a.fois || b.jours - a.jours || a.c.n.localeCompare(b.c.n, 'fr'));
     const annees = [...t.annees.values()].sort((a, b) => b.an.localeCompare(a.an));
     const maxAn = Math.max(1, ...annees.map(a => a.voyages));
-    const nbPaysVus = new Set([...t.pays.keys(), ...(t.chez ? [t.chez.cc] : [])]).size;
+    const nbPaysVus = bilan.pays.size; // mêmes totaux que sur la carte (ville de départ comprise)
     const limite = (cle, l, n, rendu) => `${(ouverts[cle] ? l : l.slice(0, n)).map(rendu).join('')}${l.length > n ? `<button class="lien-ajout" data-st-plus="${cle}">${ouverts[cle] ? 'Voir moins' : `Voir les ${l.length}`}</button>` : ''}`;
     const r = t.rec, mx = Math.max(...t.moisDep), moisPref = mx ? t.moisDep.map((n, i) => [n, i]).filter(([n]) => n === mx).map(([, i]) => MOIS[i]) : [];
     const avecDuree = t.faits.length - t.sansDates;
 
     z.innerHTML = `
       <div class="grille-stats num">
-        <div><b>${nbPaysVus}</b><span>pays</span></div><div><b>${t.villes.size}</b><span>villes</span></div><div><b>${t.continents.size}</b><span>continent${t.continents.size > 1 ? 's' : ''}</span></div>
+        <div><b>${nbPaysVus}</b><span>pays</span></div><div><b>${bilan.villes.size}</b><span>villes</span></div><div><b>${t.continents.size}</b><span>continent${t.continents.size > 1 ? 's' : ''}</span></div>
         <div><b>${t.faits.length}</b><span>voyages</span></div><div><b>${Od.nombre(t.jours)}</b><span>jours</span></div><div><b>${Od.nombre(t.km)}</b><span>km</span></div>
       </div>
       <p class="ligne-info" style="margin-top:10px">${(t.km / 40075).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} fois le tour de la Terre · ${(nbPaysVus / Od.NB_PAYS_MONDE * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} % des pays du monde${t.chez ? ` · départ habituel : ${esc(t.chez.n)}` : ''}${avecDuree ? ` · durée moyenne : ${pluriel(Math.round(t.jours / avecDuree), 'jour')}` : ''}.</p>
@@ -124,9 +125,10 @@
 
       <div class="section-titre">Pays · ${t.pays.size}</div>
       ${t.chez && !t.pays.has(t.chez.cc) ? `<p class="ligne-info">Sans compter ${esc(Od.nomPays(t.chez.cc))}, ton pays de départ.</p>` : ''}
-      ${limite('pays', pays, 8, P => ligne(`data-st-pays="${P.cc}"`, `${drapeau(P.cc)} ${esc(Od.nomPays(P.cc))}`, `${anneesTxt(P.annees)}${P.villes.size > 1 ? ` · ${P.villes.size} villes` : ''}`, `${pluriel(P.fois, 'fois', 'fois')}<small>${joursTxt(P.jours)}</small>`))}
+      ${limite('pays', pays, 8, P => ligne(`data-st-pays="${P.cc}"`, `${drapeau(P.cc)} ${esc(Od.nomPays(P.cc))}`, `${anneesTxt(P.annees)}${P.villes.size > 1 ? ` · ${P.villes.size} villes` : ''}${P.terr.size ? ` · ${[...P.terr].map(c => esc(Od.nomPays(c))).join(', ')}` : ''}`, `${pluriel(P.fois, 'fois', 'fois')}<small>${joursTxt(P.jours)}</small>`))}
 
       <div class="section-titre">Villes · ${t.villes.size}</div>
+      ${t.chez && !t.villes.has(Od.cleVille(t.chez)) ? `<p class="ligne-info">Sans compter ${esc(t.chez.n)}, ta ville de départ.</p>` : ''}
       ${limite('villes', villes, 8, V => ligne(`data-st-ville="${esc(Od.cleVille(V.c))}"`, `${esc(V.c.n)} <span class="st-pays">${drapeau(V.c.cc)}</span>`, anneesTxt(V.annees), `${pluriel(V.fois, 'fois', 'fois')}<small>${joursTxt(V.jours)}</small>`))}
 
       <div class="section-titre">Années</div>

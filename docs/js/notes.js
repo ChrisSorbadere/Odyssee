@@ -10,7 +10,7 @@
   let ed = null, edOrig = null;
 
   const sauver = () => Od.ecrire('notes', notes);
-  const auj = () => new Date().toISOString().slice(0, 10);
+  const auj = () => Od.auj();
   const lienOk = u => /^https?:\/\/\S+$/i.test(u);
 
   /* ---------- Rattachement ---------- */
@@ -93,7 +93,7 @@
     $('#n-suppr').onclick = () => {
       $('#f-pied').innerHTML = `<button class="bouton ligne" id="n-non">Annuler</button><button class="bouton danger" id="n-oui">Supprimer cette note</button>`;
       $('#n-non').onclick = () => detail(id);
-      $('#n-oui').onclick = () => { notes = notes.filter(x => x.id !== id); sauver(); ui.fermer(); N.liste(); ui.toast('Note supprimée'); };
+      $('#n-oui').onclick = () => { const avant = notes; notes = notes.filter(x => x.id !== id); sauver(); ui.fermer(); N.liste(); ui.annulable('Note supprimée', () => { notes = avant; sauver(); N.liste(); }); };
     };
   }
 
@@ -104,7 +104,7 @@
     if (!ed.rattache) ed.rattache = { type: '' };
     const p = Od.precision(ed.date) || 'jour';
     ed.dates = { prec: p, d: Od.saisieDepuisIso(ed.date, p) };
-    ui.ouvrir({ titre: n ? 'Modifier la note' : 'Nouvelle note', corps: '', pleine: true, pied: `<button class="bouton ligne" id="ne-annuler">Annuler</button><button class="bouton plein" id="ne-ok">Enregistrer</button>` , fermeture: () => { ed = null; } });
+    ui.ouvrir({ titre: n ? 'Modifier la note' : 'Nouvelle note', corps: '', pleine: true, garde: true, retour: n ? () => detail(n.id) : null, pied: `<button class="bouton ligne" id="ne-annuler">Annuler</button><button class="bouton plein" id="ne-ok">Enregistrer</button>` , fermeture: () => { ed = null; } });
     rendre();
     $('#ne-annuler').onclick = () => { const o = edOrig; ed = null; o ? detail(o.id) : ui.fermer(); };
     $('#ne-ok').onclick = enregistrer;
@@ -164,7 +164,7 @@
     });
     ch.append(box);
   }
-  function enregistrer() {
+  async function enregistrer() {
     const err = m => { $('#ne-erreur').textContent = m; $('#ne-erreur').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
     const r = ed.rattache;
     if (!ed.titre.trim() && !ed.texte.trim()) return err('Écris au moins un titre ou un texte.');
@@ -177,8 +177,10 @@
     const net = r.type === 'pays' ? { type: 'pays', cc: r.cc } : r.type === 'ville' ? { type: 'ville', ville: { n: r.ville.n, cc: r.ville.cc, lat: r.ville.lat, lon: r.ville.lon } } : r.type === 'voyage' ? { type: 'voyage', voyageId: r.voyageId } : null;
     const titre = ed.titre.trim() || ed.texte.trim().split('\n')[0].slice(0, 60);
     const n = { id: edOrig ? edOrig.id : Od.id(), titre, date: date || auj(), texte: ed.texte.trim(), lien: ed.lien, rattache: net, modifie: Date.now() };
+    const avant = notes;
     notes = edOrig ? notes.map(x => (x.id === n.id ? n : x)) : [...notes, n];
-    sauver(); ed = null;
+    if (!await sauver()) { notes = avant; Od.nonEcrits.delete('notes'); $('#non-enregistre').hidden = true; return err('Pas enregistré : la mémoire du téléphone est peut-être pleine. Libère de la place, puis réessaie.'); }
+    ed = null;
     N.liste(); detail(n.id);
     ui.toast(edOrig ? 'Note modifiée' : 'Note enregistrée');
   }
@@ -193,7 +195,6 @@
 
   N.enEdition = () => !!ed;
   N.annuler = () => { const o = edOrig; ed = null; if (o) detail(o.id); else ui.fermer(); };
-  N.supprimerVoyage = id => { /* les notes restent ; leur lien affichera « Voyage supprimé » */ void id; };
   N.toutes = () => notes;
 
   Od.lire('notes', []).then(l => { notes = Array.isArray(l) ? l : []; if (document.querySelector('#e-notes.actif')) N.liste(); });

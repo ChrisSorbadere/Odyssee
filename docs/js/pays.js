@@ -7,7 +7,7 @@
   fetch('./data/pays-infos.json').then(r => r.json()).then(j => { infos = j; }).catch(() => {});
 
   // Espace économique européen + Suisse : 112 partout, carte européenne d'assurance maladie valable
-  P.UE = new Set('AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO CH'.split(' '));
+  P.UE = new Set('AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO CH MQ GP RE GF YT MF'.split(' '));
   const URGENCES = { US: '911', CA: '911', MX: '911', GB: '999 ou 112' };
   const ICI = 'Europe/Madrid';
 
@@ -15,6 +15,11 @@
   const slug = cc => SLUGS[cc] || Od.norm(Od.nomPays(cc)).replace(/ /g, '-');
   P.liens = cc => {
     const s = slug(cc);
+    const commun = [
+      ['Vaccins et paludisme (Institut Pasteur)', 'https://www.pasteur.fr/fr/sante/vaccinations-internationales-et-conseils-aux-voyageurs'],
+      ['Prises électriques et tension', 'https://www.worldstandards.eu/electricity/plug-voltage-by-country/']
+    ];
+    if (Od.OUTRE_MER.has(cc)) return commun; // territoire français : pas de page « conseils aux voyageurs »
     return [
       ['Conseils aux voyageurs (sécurité, lois, coutumes)', `https://www.diplomatie.gouv.fr/fr/information-par-pays/${s}/conseils-aux-voyageurs-securite`],
       ['Dernières alertes', `https://www.diplomatie.gouv.fr/fr/information-par-pays/${s}/dernieres-minutes-et-alertes`],
@@ -70,7 +75,7 @@
       ${kv('Assurance maladie', P.UE.has(cc) ? 'carte européenne valable' : 'pas de carte européenne : assurance voyage indispensable')}</div>
       <div class="section-titre">Avant d’y aller : sources à jour</div>
       ${P.liens(cc).map(([t, u]) => `<a class="lien" href="${esc(u)}" data-externe><span class="txt"><span class="t">${esc(t)}</span></span>${ico('externe', 'ext')}</a>`).join('')}
-      <p class="ligne-info">Sécurité, lois, coutumes et santé changent : l’appli renvoie vers les pages officielles plutôt que d’en garder une copie qui vieillirait.</p>`;
+      <p class="ligne-info">${Od.OUTRE_MER.has(cc) ? 'Territoire français, compté avec la France dans tes pays visités. ' : ''}Sécurité, lois, coutumes et santé changent : l’appli renvoie vers les pages officielles plutôt que d’en garder une copie qui vieillirait.</p>`;
   };
   P.infos = cc => infos[cc];
   P.horsEuro = cc => { const i = infos[cc]; return !!(i && i.dev.length && !i.dev.includes('EUR')); };

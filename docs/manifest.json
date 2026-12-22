@@ -2,7 +2,7 @@
   "id": "/odyssee/",
   "name": "Odyssée — carnet de voyages",
   "short_name": "Odyssée",
-  "description": "Globe de mes voyages, notes, coffre-fort et liens utiles, hors ligne.",
+  "description": "Globe de mes voyages, billets, notes et liens utiles, hors ligne.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

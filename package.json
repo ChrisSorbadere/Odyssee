@@ -1,8 +1,8 @@
 {
   "name": "odyssee",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "private": true,
-  "description": "Odyssée — carnet de voyages (globe, notes, coffre-fort, liens)",
+  "description": "Odyssée — carnet de voyages (globe, notes, liens)",
   "dependencies": {
     "@capacitor/android": "8.5.3",
     "@capacitor/app": "^8.1.2",
