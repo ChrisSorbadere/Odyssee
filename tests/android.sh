@@ -31,7 +31,10 @@ t() { adb shell am instrument -w -e class $P.OdysseeTest#$1 $P.test/androidx.tes
 t a_ancienne
 adb install -r /tmp/nouveau-debug.apk; adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 t b_nouvelle; t c_madrid
-adb shell am start -n $P/.MainActivity; sleep 10; voir 3-carte; toucher "Voyages"; sleep 1; toucher "Voyage test"; sleep 2; voir 4-fiche
+sleep 8 # la fin d'un essai arrête l'appli : attendre avant de la rouvrir
+adb logcat -c; adb shell am start -W -n $P/.MainActivity | tee $O/ouverture.txt; sleep 10; voir 3-carte; toucher "Voyages"; sleep 2; toucher "Voyage test"; sleep 3; voir 4-fiche
+adb logcat -d | grep -iE "FATAL|chromium.*(Uncaught|Error)|am_crash|Force stopping $P|Process: $P" | head -30 > $O/plantages.txt
+adb shell dumpsys activity activities | grep -m2 -iE "topResumed" >> $O/ouverture.txt
 adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1; voir 5-retour
 adb shell input keyevent HOME; sleep 2; adb shell am kill $P
 adb shell cmd alarm set-timezone America/Martinique; sleep 12
