@@ -20,12 +20,11 @@
   const aVenir = v => { const d = quand(v); return !!d && d.getTime() > Date.now(); };
   const vue = v => !!v.alarmeValise && v.alarmeVue === v.alarmeValise; // liste ouverte après l'alarme : plus de relance
   const deux = n => String(n).padStart(2, '0');
-  const aujourdhui = () => { const d = new Date(); return `${d.getFullYear()}-${deux(d.getMonth() + 1)}-${deux(d.getDate())}`; };
   /** Identifiant numérique stable dérivé de l'identifiant du voyage (+0, +1, +2 pour les relances) */
   const idNotif = id => { let h = 7; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) | 0; return (Math.abs(h) % 2000000000) + 1; };
   const idsNotif = id => RELANCES.map((_, i) => idNotif(id) + i);
   A._idNotif = idNotif;
-  const fmt = d => `${d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })} à ${deux(d.getHours())}:${deux(d.getMinutes())}`;
+  const fmt = d => `${Od.dateCourte(d, true)} à ${deux(d.getHours())}:${deux(d.getMinutes())}`;
   const pluriel = (n, s, p) => `${n} ${n > 1 ? p : s}`;
 
   // l'envoi par e-mail a été retiré (v0.7.2) : on efface ses anciens réglages
@@ -59,7 +58,7 @@
       body: `${pluriel(m.length, 'élément pas encore coché', 'éléments pas encore cochés')} : ${apercu}`,
       largeBody: `À vérifier : ${m.join(', ')}`,
       schedule: { at, allowWhileIdle: true }, channelId: CANAL, smallIcon: 'ic_stat_odyssee', iconColor: '#f4c46b',
-      autoCancel: true, extra: { voyage: v.id }
+      autoCancel: true, extra: { voyage: v.id, heureLocale: v.alarmeValise, plus: RELANCES[i] } // heureLocale : permet à Android de recaler l'alarme si le fuseau change
     })) });
     return 'ok';
   }
@@ -104,7 +103,7 @@
 
   /* ---------- Bandeau sur la carte : alarme passée, valise incomplète, départ pas encore passé ---------- */
   const enAttente = () => {
-    const auj = aujourdhui(), now = Date.now();
+    const auj = Od.auj(), now = Date.now();
     return ui.voyages().filter(v => v.alarmeValise && v.statut === 'prevu' && manquants(v).length && quand(v).getTime() <= now
       && !(v.debut && v.debut.length === 10 && v.debut < auj)).sort((a, b) => b.alarmeValise.localeCompare(a.alarmeValise));
   };
@@ -115,11 +114,13 @@
     const l = enAttente();
     const recadrer = () => { try { if (ui.ongletActif() === 'carte') Od.Carte.taille(); } catch { /* carte pas prête */ } };
     if (!l.length) { if (b) { b.remove(); recadrer(); } return; }
-    if (!b) { b = document.createElement('button'); b.id = 'alerte-valise'; b.className = 'alerte-valise'; ecran.querySelector('.entete').after(b); recadrer(); }
+    if (!b) { b = document.createElement('button'); b.id = 'alerte-valise'; b.className = 'alerte-valise'; ecran.querySelector('.entete').after(b); }
     const v = l[0], n = manquants(v).length;
     b.dataset.v = v.id;
     b.innerHTML = `${ico('valise')}<span class="t">Valise <b>${esc(v.titre)}</b> : <span class="num">${n}</span> à vérifier</span>${ico('suivant')}`;
     b.onclick = () => A.ouvrir(v.id);
+    const s = $('#alerte-sauvegarde'); if (s) s.remove();
+    recadrer();
   };
 
   /* ---------- Ouverture de la valise sur « ce qui manque » ---------- */

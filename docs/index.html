@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#070b1f">
-<meta name="description" content="Odyssée — mon carnet de voyages : globe, trajets, notes, coffre-fort.">
+<meta name="description" content="Odyssée — mon carnet de voyages : globe, trajets, billets, notes.">
 <title>Odyssée</title>
 <meta property="og:title" content="Odyssée">
-<meta property="og:description" content="Mon carnet de voyages : globe, trajets, notes, coffre-fort.">
+<meta property="og:description" content="Mon carnet de voyages : globe, trajets, billets, notes.">
 <meta property="og:image" content="https://chrissorbadere.github.io/Odyssee/og-image.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <link rel="manifest" href="./manifest.json">
@@ -23,25 +23,20 @@
 <div id="app">
 
   <section class="ecran actif" id="e-carte" aria-label="Carte">
+    <canvas id="carte" aria-label="Carte de mes voyages"></canvas>
     <header class="entete">
-      <h1>Odyssée</h1>
-      <div class="sous num" id="sous-titre">&nbsp;</div>
+      <div><h1>Odyssée</h1><div class="sous num" id="sous-titre">&nbsp;</div></div>
+      <button class="btn-rond" id="b-filtre" aria-label="Filtrer"></button>
     </header>
     <div class="zone-carte" id="zone-carte">
-      <canvas id="carte" aria-label="Carte de mes voyages"></canvas>
-      <button class="btn-rond filtre-btn" id="b-filtre" aria-label="Filtrer"></button>
-      <div class="legende-vue" id="legende-vue"></div>
       <div class="cmd">
         <button class="btn-rond" id="b-vue" aria-label="Changer de vue"></button>
-        <button class="btn-rond" id="b-plus" aria-label="Zoomer"></button>
         <button class="btn-rond" id="b-moins" aria-label="Dézoomer"></button>
+        <button class="btn-rond" id="b-plus" aria-label="Zoomer"></button>
         <button class="btn-rond" id="b-centre" aria-label="Recentrer"></button>
       </div>
     </div>
-    <div class="bas-carte">
-      <div class="stats num" id="stats-carte"></div>
-      <div id="info-carte"></div>
-    </div>
+    <div class="bas-carte"><div id="info-carte"></div></div>
   </section>
 
   <section class="ecran" id="e-voyages" aria-label="Voyages">
@@ -58,7 +53,6 @@
     <div class="ecran-tete"><h2>Notes</h2><button class="bouton plein" id="b-note"></button></div>
     <div class="defile" id="liste-notes"></div>
   </section>
-  <section class="ecran" id="e-coffre" aria-label="Coffre-fort"><div class="bientot" data-bientot="coffre"></div></section>
   <section class="ecran" id="e-liens" aria-label="Liens">
     <div class="ecran-tete"><h2>Liens</h2><button class="bouton ligne" id="b-organiser"></button></div>
     <div class="defile" id="liste-liens"></div>
@@ -68,12 +62,16 @@
 </div>
 
 <div class="voile" id="voile"></div>
-<div class="feuille" id="feuille" role="dialog" aria-modal="true">
+<div class="feuille" id="feuille" role="dialog" aria-modal="true" aria-labelledby="f-titre">
   <div class="poignee"></div>
   <div class="f-tete"><h3 id="f-titre"></h3><button class="mini" id="f-fermer" aria-label="Fermer"></button></div>
   <div class="f-corps" id="f-corps"></div>
   <div class="f-pied" id="f-pied" hidden></div>
 </div>
+<div class="placer" id="placer" hidden></div>
+<div class="dialogue" id="dialogue" hidden></div>
+<button class="non-enregistre" id="non-enregistre" role="alert" hidden></button>
+<div class="panne" id="panne" role="alert" hidden></div>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="./capacitor.js"></script>
@@ -82,16 +80,19 @@
 <script src="./lib/topojson-client.min.js"></script>
 <script src="./js/donnees.js"></script>
 <script src="./js/carte.js"></script>
+<script src="./js/crypto.js"></script>
 <script src="./js/app.js"></script>
+<script src="./js/visionneuse.js"></script>
 <script src="./js/notes.js"></script>
 <script src="./js/liens.js"></script>
-<script src="./js/coffre.js"></script>
+
 <script src="./js/pays.js"></script>
 <script src="./js/preparation.js"></script>
 <script src="./js/avant.js"></script>
 <script src="./js/valise.js"></script>
 <script src="./js/alarme.js"></script>
 <script src="./js/reglages.js"></script>
+<script src="./js/ancien-coffre.js"></script>
 <script src="./js/stats.js"></script>
 <script src="./js/maj.js"></script>
 </body>

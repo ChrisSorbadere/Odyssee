@@ -17,6 +17,12 @@ def ok(cond, msg):
     print(('OK   ' if cond else 'ECHEC ') + msg)
     if not cond: echecs.append(msg)
 
+def fermer():
+    pg.click('#f-fermer'); pg.wait_for_timeout(80)
+    if pg.locator('#dialogue').is_visible(): pg.click('#dialogue [data-rep="1"]')  # saisie de test abandonnée
+def restaurer():
+    pg.click('#rs-ok'); pg.wait_for_selector('#dialogue [data-rep="1"]'); pg.click('#dialogue [data-rep="1"]'); pg.wait_for_timeout(3500)
+
 with sync_playwright() as p:
     b = p.chromium.launch()
     ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, has_touch=True)
@@ -56,7 +62,7 @@ with sync_playwright() as p:
     pg.click('text=New York'); pg.wait_for_timeout(500)
     ok('escale à Madrid' in pg.inner_text('#f-corps'), 'détail : escale à Madrid')
     pg.screenshot(path=f'{OUT}/07-detail.png')
-    pg.click('#f-fermer'); pg.wait_for_timeout(300)
+    fermer(); pg.wait_for_timeout(300)
 
     # nouveau voyage : liste simple de villes
     pg.click('#b-nouveau'); pg.wait_for_timeout(400)
@@ -99,7 +105,7 @@ with sync_playwright() as p:
     ok(det.index('Séville') < det.index('Madrid') and 'Train' in det and 'Bus' in det, 'détail : Séville puis Madrid, tronçons train puis bus')
     pg.screenshot(path=f'{OUT}/20-troncons.png')
     # --- cas qui bloquaient : boucle Bordeaux → escale → Bordeaux, ville répétée, sans date ---
-    pg.click('#f-fermer'); pg.wait_for_timeout(300)
+    fermer(); pg.wait_for_timeout(300)
     pg.click('#b-nouveau'); pg.wait_for_timeout(400)
     V(0).fill('San Jos'); pg.wait_for_timeout(800)
     nb = pg.locator('.suggestions button').count()
@@ -124,11 +130,11 @@ with sync_playwright() as p:
     ok(det.count('Bordeaux') == 2 and 'Dates non précisées' in det, 'doublon fusionné, ligne vide ignorée, dates facultatives')
     pg.screenshot(path=f'{OUT}/22-boucle.png')
     # nom inconnu : message clair
-    pg.click('#f-fermer'); pg.wait_for_timeout(300)
+    fermer(); pg.wait_for_timeout(300)
     pg.click('#b-nouveau'); pg.wait_for_timeout(400)
     ville(0, 'Paris'); V(1).fill('Zzzzqx'); pg.click('#ed-ok'); pg.wait_for_timeout(700)
     ok('n’est pas reconnue' in pg.inner_text('#ed-erreur') and pg.locator('.a-revoir').count() == 1, 'ville inconnue : message et champ entouré')
-    pg.click('#f-fermer'); pg.wait_for_timeout(300)
+    fermer(); pg.wait_for_timeout(300)
     pg.click('#liste-voyages >> text=Lisbonne'); pg.wait_for_timeout(400)
     pg.click('#d-voir'); pg.wait_for_timeout(1200)
     pg.screenshot(path=f'{OUT}/09-cible.png')
@@ -150,7 +156,7 @@ with sync_playwright() as p:
     pg.mouse.click(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2); pg.wait_for_timeout(700)
     pg.screenshot(path=f'{OUT}/12-tap.png')
     ok(pg.locator('#feuille.ouvert').count() == 1, 'tap au centre du globe : une fiche s’ouvre')
-    pg.click('#f-fermer')
+    fermer()
 
     # --- Étape 2 : notes ---
     pg.click('[data-onglet=notes]'); pg.wait_for_timeout(300)
@@ -171,17 +177,17 @@ with sync_playwright() as p:
     pg.screenshot(path=f'{OUT}/15-note-detail.png')
     pg.click('[data-rat]'); pg.wait_for_timeout(400)
     ok('Trattoria' in pg.inner_text('#f-corps'), 'fiche ville Rome : la note apparaît')
-    pg.click('#f-fermer'); pg.wait_for_timeout(300)
+    fermer(); pg.wait_for_timeout(300)
     pg.evaluate("Od.ui.fichePays('IT')"); pg.wait_for_timeout(400)
     ok('Trattoria' in pg.inner_text('#f-corps'), 'fiche pays Italie : la note de Rome apparaît')
-    pg.click('#f-fermer'); pg.wait_for_timeout(300)
+    fermer(); pg.wait_for_timeout(300)
     # note depuis un voyage
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
     pg.click('#liste-voyages >> text=Marrakech'); pg.wait_for_timeout(400)
     pg.click('#f-corps [data-note-nouvelle]'); pg.wait_for_timeout(400)
     ok(pg.locator('[data-ne=rat][data-v=voyage].on').count() == 1, 'note depuis un voyage : rattachement prérempli')
     pg.fill('#ne-titre', 'Riad'); pg.click('#ne-ok'); pg.wait_for_timeout(400)
-    pg.click('#f-fermer'); pg.wait_for_timeout(300)
+    fermer(); pg.wait_for_timeout(300)
     pg.click('[data-onglet=notes]'); pg.wait_for_timeout(300)
     ok(pg.locator('#liste-notes .note').count() == 2, 'notes : 2 notes listées')
     pg.fill('#n-q', 'carbo'); pg.wait_for_timeout(300)
@@ -211,36 +217,6 @@ with sync_playwright() as p:
     ok(pg.locator('#liste-liens a.lien').count() == 31, 'liens : gardés après rechargement')
     pg.click('[data-onglet=carte]'); pg.wait_for_timeout(300)
 
-    # --- Étape 3 : coffre-fort ---
-    pg.click('[data-onglet=coffre]'); pg.wait_for_timeout(400)
-    pg.click('#cf-creer'); pg.wait_for_timeout(300)
-    pg.fill('#cc-1', 'court'); pg.fill('#cc-2', 'court'); pg.click('#cc-ok')
-    ok('8 caractères' in pg.inner_text('#cc-err'), 'coffre : mot de passe trop court refusé')
-    pg.fill('#cc-1', 'Odyssee-2026!'); pg.fill('#cc-2', 'Odyssee-2026!'); pg.fill('#cc-i', 'année + ponctuation')
-    pg.click('#cc-ok'); pg.wait_for_timeout(2500)
-    ok(pg.locator('#cf-ajout').count() == 1, 'coffre créé et ouvert')
-    pg.click('#cf-ajout'); pg.wait_for_timeout(400)
-    pg.fill('#ce-tit', 'Christophe Soulas'); pg.fill('#ce-num', '22AB12345')
-    from datetime import date, timedelta
-    exp = (date.today() + timedelta(days=60)).strftime('%d%m%Y')
-    pg.locator('#ce-exp').press_sequentially(exp)
-    pg.locator('.ce-photo').nth(1).set_input_files(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'passeport-test.jpg')); pg.wait_for_timeout(1500)
-    ok(pg.locator('#ce-vig img').count() == 1, 'coffre : photo ajoutée (chiffrée)')
-    pg.click('#ce-ok'); pg.wait_for_timeout(1000)
-    ok('22AB12345' in pg.inner_text('#f-corps') and pg.locator('#f-corps .statut.echeance.ech-bientot').count() == 1, f"coffre : document enregistré, expiration proche signalée ({pg.inner_text('#f-corps .statut')})")
-    pg.screenshot(path=f'{OUT}/23-doc.png')
-    pg.click('#f-fermer'); pg.wait_for_timeout(300)
-    ok(pg.locator('[data-onglet=coffre] .badge-nav').inner_text() == '1', 'badge d’alerte sur l’onglet Coffre')
-    pg.screenshot(path=f'{OUT}/24-coffre.png')
-    brut = pg.evaluate("""() => new Promise(o => { const r = indexedDB.open('odyssee'); r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').getAll(); q.onsuccess = () => o(JSON.stringify(q.result, (k, v) => v instanceof Uint8Array ? Array.from(v.slice(0, 40)) : v)); }; })""")
-    ok('22AB12345' not in brut and 'Christophe' not in brut, 'données brutes : numéro et titulaire illisibles')
-    pg.click('#cf-fermer'); pg.wait_for_timeout(300)
-    ok('1 document' in pg.inner_text('#e-coffre'), 'coffre verrouillé : rappel d’expiration visible')
-    pg.fill('#cf-mdp', 'mauvais'); pg.click('#cf-form button'); pg.wait_for_timeout(1500)
-    ok('incorrect' in pg.inner_text('#cf-err'), 'mauvais mot de passe refusé')
-    pg.fill('#cf-mdp', 'Odyssee-2026!'); pg.click('#cf-form button'); pg.wait_for_timeout(1500)
-    ok(pg.locator('[data-doc]').count() == 1, 'bon mot de passe : coffre ouvert')
-
     # --- Étape 3 : valise ---
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
     pg.click('#liste-voyages >> text=Athènes'); pg.wait_for_timeout(400)
@@ -254,7 +230,7 @@ with sync_playwright() as p:
     pg.click('[data-va=base]'); pg.wait_for_timeout(400)
     ok(pg.locator('[data-va=base]').count() == 0 and pg.evaluate("Od.Valise.modele().includes('Guide de voyage')"), 'valise : « Guide de voyage » ajouté à la liste de base')
     pg.screenshot(path=f'{OUT}/25-valise.png')
-    pg.click('#f-fermer'); pg.click('[data-onglet=carte]'); pg.wait_for_timeout(400)
+    fermer(); pg.click('[data-onglet=carte]'); pg.wait_for_timeout(400)
     ok('2/15' in pg.inner_text('#info-carte'), 'carte : prochain départ avec valise 2/15')
 
     # --- Alarme de valise ---
@@ -298,13 +274,13 @@ with sync_playwright() as p:
     ok(res['apresVue'] == ['cancel'], 'liste vue après l’alarme : relances annulées')
     ok(res['e2'] == 'aucune' and res['apres'] == ['cancel'] and res['annules'] == 3, 'tout coché : alarme et relances annulées')
     # ouverture sur « ce qui manque »
-    pg.click('#f-fermer'); pg.wait_for_timeout(200)
+    fermer(); pg.wait_for_timeout(200)
     pg.evaluate(f"Od.Alarme.ouvrir('{vid}')"); pg.wait_for_timeout(600)
     ok('Ce qui manque encore : 13' in pg.inner_text('#f-corps') and pg.locator('.valise input[type=checkbox]').count() == 13, 'alarme : valise ouverte sur les 13 manquants')
     pg.screenshot(path=f'{OUT}/43-manque.png')
     pg.click('[data-va=tout-voir]'); pg.wait_for_timeout(300)
     ok(pg.locator('.valise input[type=checkbox]').count() == 15, 'alarme : « Tout voir » rend la liste complète')
-    pg.click('#f-fermer'); pg.wait_for_timeout(200)
+    fermer(); pg.wait_for_timeout(200)
     # alarme passée → bandeau sur la carte, ouvre la valise ; reste tant que ce n'est pas coché
     pg.evaluate(f"() => {{ const v = Od.ui.voyages().find(v => v.id === '{vid}'); const d = new Date(Date.now() - 3600000); v.alarmeValise = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + 'T' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); Od.ui.sauverVoyages(); }}")
     pg.wait_for_timeout(400); pg.reload(); pg.wait_for_timeout(2000)
@@ -314,7 +290,7 @@ with sync_playwright() as p:
     pg.click('#alerte-valise'); pg.wait_for_timeout(600)
     ok('Ce qui manque encore' in pg.inner_text('#f-corps') and 'Alarme passée' in pg.inner_text('#f-corps'), 'bandeau : ouvre la valise sur ce qui manque')
     ok(pg.evaluate(f"(v => v.alarmeVue === v.alarmeValise)(Od.ui.voyages().find(v => v.id === '{vid}'))"), 'liste ouverte : marquée vue (plus de relance)')
-    pg.click('#f-fermer'); pg.click('[data-onglet=carte]'); pg.wait_for_timeout(300)
+    fermer(); pg.click('[data-onglet=carte]'); pg.wait_for_timeout(300)
     ok(pg.locator('#alerte-valise').count() == 1, 'bandeau toujours là tant que la valise n’est pas cochée')
     pg.evaluate(f"() => {{ const v = Od.ui.voyages().find(v => v.id === '{vid}'); v.valise.forEach(x => {{ x._ok = x.ok; x.ok = true; }}); Od.ui.sauverVoyages(); }}"); pg.wait_for_timeout(300)
     ok(pg.locator('#alerte-valise').count() == 0, 'tout coché : bandeau retiré')
@@ -323,7 +299,7 @@ with sync_playwright() as p:
     pg.click('#liste-voyages >> text=Athènes'); pg.wait_for_timeout(400)
     pg.click('[data-al=suppr]'); pg.wait_for_timeout(300)
     ok(not pg.evaluate(f"Od.ui.voyages().find(v => v.id === '{vid}').alarmeValise") and pg.locator('#alerte-valise').count() == 0, 'alarme supprimée : plus de bandeau')
-    pg.click('#f-fermer'); pg.wait_for_timeout(200)
+    fermer(); pg.wait_for_timeout(200)
     pg.click('[data-onglet=carte]'); pg.wait_for_timeout(300)
 
     # --- Avant de partir et fiche pays ---
@@ -352,9 +328,9 @@ with sync_playwright() as p:
     ok('Rabat' in fm and 'MAD' in fm and 'assurance voyage indispensable' in fm, 'fiche Maroc : Rabat, dirham, pas de carte européenne')
     pg.evaluate("Od.ui.fichePays('GB')"); pg.wait_for_timeout(400)
     ok('à gauche' in pg.inner_text('#f-corps'), 'fiche Royaume-Uni : conduite à gauche')
-    pg.click('#f-fermer'); pg.click('#liste-voyages >> text=Athènes'); pg.wait_for_timeout(400)
+    fermer(); pg.click('#liste-voyages >> text=Athènes'); pg.wait_for_timeout(400)
     ok('1/15' in pg.inner_text('#f-corps'), 'avant de partir : 1/15 après une case cochée, un ajout et un retrait')
-    pg.click('#f-fermer'); pg.wait_for_timeout(300)
+    fermer(); pg.wait_for_timeout(300)
 
     # --- Statut déduit des dates ---
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
@@ -400,7 +376,7 @@ with sync_playwright() as p:
     pg.evaluate("() => { const c = document.querySelector('#f-corps'); const s = [...c.querySelectorAll('.section-titre')].find(x => /servations/.test(x.textContent)); c.scrollTop = s.offsetTop - 10; }")
     pg.wait_for_timeout(200); pg.screenshot(path=f'{OUT}/28-budget.png')
     pg.unroute('https://api.frankfurter.dev/**')
-    pg.click('#f-fermer'); pg.wait_for_timeout(300)
+    fermer(); pg.wait_for_timeout(300)
 
     # --- Statistiques ---
     pg.click('[data-onglet=stats]'); pg.wait_for_timeout(600)
@@ -409,7 +385,7 @@ with sync_playwright() as p:
     pg.screenshot(path=f'{OUT}/32-stats.png')
     pg.click('#liste-stats [data-st-pays]'); pg.wait_for_timeout(400)
     ok(pg.locator('#feuille.ouvert').count() == 1, 'statistiques : un pays ouvre sa fiche')
-    pg.click('#f-fermer'); pg.wait_for_timeout(300)
+    fermer(); pg.wait_for_timeout(300)
 
     # --- Étape 3 : sauvegarde chiffrée ---
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
@@ -424,7 +400,6 @@ with sync_playwright() as p:
     m = pg.evaluate("Od.Avant.modele()")
     ok(any(x['t'].startswith('Réserver le parking') and x['j'] == 30 and x.get('si') == 'avion' for x in m) and not any('banque' in x['t'] for x in m), 'réglages : préparatif de base ajouté (avion, 1 mois avant) et un autre retiré')
     pg.click('#liste-voyages [data-act=reglages]') if pg.locator('#rg-exp').count() == 0 else None; pg.wait_for_timeout(300)
-    pg.click('[data-rg=verrou][data-val="5"]'); pg.wait_for_timeout(200)
     pg.click('#rg-exp'); pg.wait_for_timeout(200)
     pg.fill('#sv-1', 'sauvegarde1'); pg.fill('#sv-2', 'sauvegarde1')
     with pg.expect_download() as dl:
@@ -441,13 +416,9 @@ with sync_playwright() as p:
     pg.set_input_files('#rs-fic', chemin); pg.wait_for_timeout(300)
     pg.fill('#rs-mdp', 'faux'); pg.click('#rs-ok'); pg.wait_for_timeout(1500)
     ok('incorrect' in pg.inner_text('#rs-err'), 'restauration : mauvais mot de passe refusé')
-    pg.fill('#rs-mdp', 'sauvegarde1'); pg.click('#rs-ok'); pg.wait_for_timeout(3500)
+    pg.fill('#rs-mdp', 'sauvegarde1'); restaurer()
     ok('premier voyage' not in pg.inner_text('#info-carte') and '2/15' in pg.inner_text('#info-carte'), 'restauration : voyages et valise revenus')
-    pg.click('[data-onglet=coffre]'); pg.wait_for_timeout(400)
-    pg.fill('#cf-mdp', 'Odyssee-2026!'); pg.click('#cf-form button'); pg.wait_for_timeout(1500)
-    pg.click('[data-doc]'); pg.wait_for_timeout(800)
-    ok('22AB12345' in pg.inner_text('#f-corps') and pg.locator('#cd-vig img').count() == 1, 'restauration : coffre et photo intacts')
-    pg.click('#f-fermer'); pg.click('[data-onglet=carte]'); pg.wait_for_timeout(300)
+    pg.click('[data-onglet=carte]'); pg.wait_for_timeout(300)
 
     # --- APK sans module fichiers (build 10) : sauvegarde en texte à copier puis à coller ---
     pg.evaluate("() => { Capacitor.isNativePlatform = () => true; Capacitor.isPluginAvailable = () => false; }")
@@ -459,19 +430,19 @@ with sync_playwright() as p:
     texte = pg.input_value('#st-txt')
     ok(texte.startswith('{"format":"odyssee-sauvegarde"') and pg.locator('#st-copier').count() == 1, f'sauvegarde en texte à copier ({len(texte)//1024} Ko)')
     pg.screenshot(path=f'{OUT}/27-texte.png')
-    pg.click('#f-fermer'); pg.wait_for_timeout(200)
+    fermer(); pg.wait_for_timeout(200)
     pg.evaluate("() => new Promise(o => { const r = indexedDB.open('odyssee'); r.onsuccess = () => { const t = r.result.transaction('kv', 'readwrite'); t.objectStore('kv').put([], 'voyages'); t.oncomplete = o; }; })")
     pg.reload(); pg.wait_for_timeout(1200)
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
     pg.click('#liste-voyages [data-act=reglages]'); pg.wait_for_timeout(500)
     pg.click('#rg-imp'); pg.wait_for_timeout(200)
-    pg.fill('#rs-txt', texte); pg.fill('#rs-mdp', 'sauvegarde2'); pg.click('#rs-ok'); pg.wait_for_timeout(3500)
+    pg.fill('#rs-txt', texte); pg.fill('#rs-mdp', 'sauvegarde2'); restaurer()
     ok('2/15' in pg.inner_text('#info-carte'), 'restauration par texte collé : voyages revenus')
 
     # --- Mise à jour ---
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
-    ok('dernière version (0.7.2)' in pg.inner_text('#toast'), f"web : déjà à jour → {pg.inner_text('#toast')}")
+    ok('dernière version (0.8.0)' in pg.inner_text('#toast'), f"web : déjà à jour → {pg.inner_text('#toast')}")
     pg.route('**/version.json*', lambda r: r.fulfill(status=200, content_type='application/json', body='{"version":"9.9.0","natif":7}', headers={'access-control-allow-origin': '*'}))
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
     ok('9.9.0' in pg.inner_text('#f-corps'), 'web : nouvelle version proposée')
@@ -492,9 +463,9 @@ with sync_playwright() as p:
     lu = pg.evaluate('window.__lu')
     ok(lu and lu[0][0] == 'dl' and lu[0][1].endswith('/releases/download/web-v9.9.0/odyssee-web-9.9.0.zip') and ['next', '9.9.0'] in lu and ['reload'] in lu, f'APK : paquet téléchargé puis appliqué {lu}')
     # recherche automatique (retour dans l'appli) : appliquée si rien n'a été touché, sinon bandeau sur tous les onglets
-    r1 = pg.evaluate("async () => { window.__lu = []; Od.Maj._touche = false; const r = await Od.Maj.auto({ force: true }); await new Promise(o => setTimeout(o, 1100)); return [r, window.__lu]; }")
+    r1 = pg.evaluate("async () => { localStorage.removeItem('odyssee_maj_essai'); window.__lu = []; Od.Maj._touche = false; const r = await Od.Maj.auto({ force: true }); await new Promise(o => setTimeout(o, 1100)); return [r, window.__lu]; }")
     ok(r1[0] == 'appliquee' and ['reload'] in r1[1], f'auto, rien touché : mise à jour appliquée {r1}')
-    r2 = pg.evaluate("async () => { window.__lu = []; Od.Maj._touche = true; const r = await Od.Maj.auto({ force: true }); await new Promise(o => setTimeout(o, 1100)); return [r, window.__lu.map(x => x[0])]; }")
+    r2 = pg.evaluate("async () => { localStorage.removeItem('odyssee_maj_essai'); window.__lu = []; Od.Maj._touche = true; const r = await Od.Maj.auto({ force: true }); await new Promise(o => setTimeout(o, 1100)); return [r, window.__lu.map(x => x[0])]; }")
     ok(r2[0] == 'bandeau' and 'reload' not in r2[1] and 'Redémarrer' in pg.inner_text('#bandeau-maj'), f'auto, appli en cours d’usage : bandeau sans redémarrage {r2}')
     ok(pg.evaluate("Od.Maj.auto()") is not None and pg.evaluate("async () => await Od.Maj.auto()") == 'ignoree', 'auto : pas de nouvelle recherche avant une heure')
     pg.screenshot(path=f'{OUT}/44-bandeau-voyages.png')

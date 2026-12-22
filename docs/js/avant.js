@@ -12,12 +12,12 @@
   };
   // j = jours avant le départ ; si = condition ; act = action interne ; lien = site
   const MODELE = [
-    { id: 'a1', j: 60, t: 'Passeport ou carte d’identité valables jusqu’au retour (hors UE, souvent 6 mois de plus)', act: 'coffre' },
+    { id: 'a1', j: 60, t: 'Passeport ou carte d’identité valables jusqu’au retour (hors UE, souvent 6 mois de plus)' },
     { id: 'a2', j: 60, t: 'Visa ou autorisation d’entrée (ESTA, eVisa…)', si: 'horsUE', lien: 'sherpa' },
     { id: 'a3', j: 60, t: 'Vaccins et traitements conseillés : certains se font plusieurs semaines avant', si: 'horsUE', lien: 'pasteur' },
     { id: 'a4', j: 60, t: 'Lire les conseils aux voyageurs du pays (sécurité, lois, coutumes, santé)', act: 'pays' },
-    { id: 'b1', j: 30, t: 'Assurance voyage et assistance rapatriement', act: 'coffre' },
-    { id: 'b2', j: 30, t: 'Carte européenne d’assurance maladie valable', si: 'UE', act: 'coffre' },
+    { id: 'b1', j: 30, t: 'Assurance voyage et assistance rapatriement' },
+    { id: 'b2', j: 30, t: 'Carte européenne d’assurance maladie valable', si: 'UE' },
     { id: 'b3', j: 30, t: 'Prévenir la banque, vérifier les plafonds de la carte' },
     { id: 'b4', j: 30, t: 'Permis de conduire international (si location de voiture)', si: 'horsUE' },
     { id: 'b5', j: 30, t: 'Réserver les transports et logements restants', act: 'resa' },
@@ -48,7 +48,7 @@
   A.editer = ({ titre, x, cond = true, supprimer, retour, annuler }) => {
     const e = { j: 1, si: '', t: '', ...x };
     ui.ouvrir({
-      titre,
+      titre, garde: true, retour: annuler,
       corps: `<label class="champ"><span>Préparatif</span><textarea class="saisie zone" id="ae-t" rows="2" maxlength="140">${esc(e.t)}</textarea></label>
         <div class="champ"><span>Quand</span><div class="chips" id="ae-j">${GROUPES.map(([j, t]) => `<button type="button" class="chip ${+e.j === j ? 'on' : ''}" data-j="${j}">${t}</button>`).join('')}</div></div>
         ${cond ? `<div class="champ"><span>Pour quels voyages</span><div class="chips" id="ae-si">${CONDITIONS.map(([c, t]) => `<button type="button" class="chip ${(e.si || '') === c ? 'on' : ''}" data-si="${c}">${t}</button>`).join('')}</div></div>` : ''}
@@ -77,7 +77,8 @@
     const horsUE = d.some(c => !P.UE.has(c)), ue = d.some(c => P.UE.has(c));
     const horsEuro = d.some(c => P.horsEuro(c)), avion = v.trajets.some(t => Od.modesTrajet(t).includes('avion'));
     const ok = s => !s || (s === 'horsUE' && horsUE) || (s === 'UE' && ue) || (s === 'horsEuro' && horsEuro) || (s === 'avion' && avion);
-    return [...modele.filter(x => ok(x.si)), ...(v.avantPerso || [])];
+    const om = d.some(c => Od.OUTRE_MER.has(c)); // outre-mer : dans l'UE, mais vaccins à vérifier (Guyane surtout)
+    return [...modele.filter(x => ok(x.si) || (x.id === 'a3' && om)), ...(v.avantPerso || [])];
   }
   const fait = (v, id) => !!(v.avant && v.avant[id]);
   const echeance = (v, j) => {
@@ -90,7 +91,7 @@
     if (v.statut !== 'prevu') return '';
     const l = taches(v), n = l.filter(x => fait(v, x.id)).length;
     const auj = new Date(); auj.setHours(0, 0, 0, 0);
-    const retard = l.filter(x => !fait(v, x.id)).filter(x => { const e = echeance(v, x.j); return e && e < auj; }).length;
+    const retard = Od.enCours(v) ? 0 : l.filter(x => !fait(v, x.id)).filter(x => { const e = echeance(v, x.j); return e && e < auj; }).length;
     return `<div class="section-titre">Avant de partir · <span class="num">${n}/${l.length}</span></div>
       <div class="jauge"><i style="width:${(n / l.length * 100).toFixed(1)}%"></i></div>
       ${retard ? `<p class="ligne-info" style="color:var(--c-alerte)">${retard} préparatif${retard > 1 ? 's' : ''} en retard</p>` : ''}
@@ -101,14 +102,12 @@
     const v = trouver(vid); if (!v) return;
     const l = taches(v), dest = destinations(v);
     const auj = new Date(); auj.setHours(0, 0, 0, 0);
-    const fmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
     const ligne = x => {
-      const ok = fait(v, x.id), e = echeance(v, x.j), tard = !ok && e && e < auj;
+      const ok = fait(v, x.id), e = echeance(v, x.j), tard = !Od.enCours(v) && !ok && e && e < auj;
       const actions = [];
       if (x.lien) actions.push(`<a class="mini-lien" href="${esc(L[x.lien])}" data-externe>${ico('externe')}site</a>`);
       if (x.act === 'pays') dest.forEach(c => actions.push(`<button class="mini-lien" data-av-pays="${c}">${ico('globe')}${esc(Od.nomPays(c))}</button>`));
-      if (x.act === 'coffre') actions.push(`<button class="mini-lien" data-av-act="coffre">${ico('coffre')}coffre</button>`);
-      if (x.act === 'valise' || x.act === 'resa') actions.push(`<button class="mini-lien" data-av-act="voyage">${ico(x.act === 'valise' ? 'valise' : 'document')}${x.act === 'valise' ? 'valise' : 'réservations'}</button>`);
+      if (x.act === 'valise' || x.act === 'resa') actions.push(`<button class="mini-lien" data-av-act="${x.act}">${ico(x.act === 'valise' ? 'valise' : 'document')}${x.act === 'valise' ? 'valise' : 'réservations'}</button>`);
       if (x.perso && !dansModele(x.t)) actions.push(`<button class="mini-lien" data-av-base="${x.id}" title="Garder aussi pour les prochains voyages">${ico('plus')}base</button>`);
       actions.push(`<button class="mini-lien" data-av-edit="${x.id}" aria-label="Modifier">${ico('crayon')}modifier</button>`);
       return `<div class="av-ligne ${tard ? 'tard' : ''}"><label class="case grande"><input type="checkbox" data-av-coche="${x.id}" ${ok ? 'checked' : ''}><span class="${ok ? 'fait' : ''}">${esc(x.t)}</span></label>
@@ -117,10 +116,10 @@
     const corps = GROUPES.map(([j, titre]) => {
       const g = l.filter(x => x.j === j); if (!g.length) return '';
       const e = echeance(v, j);
-      return `<div class="section-titre">${titre}${e ? ` · avant le ${fmt.format(e)}` : ''}</div>${g.map(ligne).join('')}`;
+      return `<div class="section-titre">${titre}${e ? ` · avant le ${Od.dateCourte(e)}` : ''}</div>${g.map(ligne).join('')}`;
     }).join('');
     ui.ouvrir({
-      titre: `Avant de partir · ${v.titre}`, pleine: true,
+      titre: `Avant de partir · ${v.titre}`, pleine: true, retour: () => ui.detailVoyage(vid),
       corps: `${!v.debut ? '<p class="ligne-info">Indique la date de départ du voyage pour voir les échéances.</p>' : ''}
         ${dest.length ? `<p class="ligne-info">Destination${dest.length > 1 ? 's' : ''} : ${dest.map(c => esc(Od.nomPays(c))).join(', ')}.</p>` : ''}
         ${corps}
@@ -135,7 +134,7 @@
     f.onchange = e => { const c = e.target.closest('[data-av-coche]'); if (!c) return; v.avant = v.avant || {}; v.avant[c.dataset.avCoche] = c.checked; c.nextElementSibling.classList.toggle('fait', c.checked); c.closest('.av-ligne').classList.remove('tard'); sauver(); };
     f.onclick = e => {
       const p = e.target.closest('[data-av-pays]'); if (p) return ui.fichePays(p.dataset.avPays);
-      const a = e.target.closest('[data-av-act]'); if (a) { if (a.dataset.avAct === 'coffre') { ui.fermer(); ui.aller('coffre'); } else ui.detailVoyage(vid); return; }
+      const a = e.target.closest('[data-av-act]'); if (a) { ui.detailVoyage(vid); const b = document.querySelector(`[data-aller="${a.dataset.avAct === 'valise' ? 'valise' : 'billets'}"]`); if (b) b.click(); return; }
       const bs = e.target.closest('[data-av-base]');
       if (bs) {
         // l'ajout devient un préparatif de base : il quitte la liste propre au voyage (sans doublon), la coche suit

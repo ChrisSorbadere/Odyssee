@@ -10,6 +10,7 @@
   const CATS = { transport: 'Transport', logement: 'Logement', repas: 'Repas', activites: 'Activités', achats: 'Achats', autre: 'Autre' };
   const CAT_TYPE = { vol: 'transport', train: 'transport', bateau: 'transport', bus: 'transport', voiture: 'transport', logement: 'logement', activite: 'activites', autre: 'autre' };
   const DEVISES = ['EUR', 'USD', 'GBP', 'CHF', 'MAD', 'JPY', 'CAD', 'AUD', 'NZD', 'XPF', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'TRY', 'MXN', 'BRL', 'THB', 'CNY', 'INR', 'ZAR', 'AED', 'TND', 'EGP'];
+  P.nomType = t => (TYPES[t] || TYPES.autre)[0];
   const trouver = id => ui.voyages().find(v => v.id === id);
   const sauver = () => ui.sauverVoyages();
   const fmt = (n, dev = 'EUR') => { try { return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: dev, maximumFractionDigits: n % 1 ? 2 : 0 }).format(n).replace(/\u202f/g, '\u00a0'); } catch { return `${Od.nombre(n)} ${dev}`; } };
@@ -19,12 +20,12 @@
   let taux = { date: '', rates: {} }, perso = {};
   Promise.all([Od.lire('taux', null), Od.lire('taux-perso', {})]).then(([t, p]) => { if (t) taux = t; perso = p || {}; majTaux(); });
   async function majTaux(forcer) {
-    if (!navigator.onLine || (!forcer && taux.date === new Date().toISOString().slice(0, 10))) return;
+    if (!navigator.onLine || (!forcer && taux.date === Od.auj())) return;
     try {
       const r = await fetch('https://api.frankfurter.dev/v1/latest?base=EUR', { cache: 'no-store' });
       if (!r.ok) return;
       const j = await r.json();
-      taux = { date: new Date().toISOString().slice(0, 10), bce: j.date, rates: j.rates || {} };
+      taux = { date: Od.auj(), bce: j.date, rates: j.rates || {} };
       Od.ecrire('taux', taux);
     } catch {}
   }
@@ -34,9 +35,11 @@
   /* ---------- Sections dans le détail du voyage ---------- */
   const heure = r => [r.date ? Od.date(r.date) : '', r.heure].filter(Boolean).join(' · ');
   P.sectionReservations = v => {
-    const l = (v.reservations || []).slice().sort((a, b) => `${a.date || '9'}${a.heure || ''}`.localeCompare(`${b.date || '9'}${b.heure || ''}`));
+    // à venir d'abord ; pendant le voyage, ce qui est passé descend et s'estompe
+    const auj = Od.auj(), h = Od.heureLocale(), passe = r => v.statut === 'prevu' && !!r.date && `${r.dateFin || r.date} ${(r.dateFin ? r.heureFin : r.heure) || '23:59'}` < `${auj} ${h}`;
+    const l = (v.reservations || []).slice().sort((a, b) => passe(a) - passe(b) || `${a.date || '9'}${a.heure || ''}`.localeCompare(`${b.date || '9'}${b.heure || ''}`));
     return `<div class="section-titre">Réservations et billets</div>
-      ${l.map(r => `<button class="voyage resa" data-resa="${r.id}" data-v="${v.id}"><span class="doc-ic">${ico(TYPES[r.type][1])}</span><div class="txt">
+      ${l.map(r => `<button class="voyage resa ${passe(r) ? 'passee' : ''}" data-resa="${r.id}" data-v="${v.id}"><span class="doc-ic">${ico(TYPES[r.type][1])}</span><div class="txt">
         <div class="t">${esc(r.titre || TYPES[r.type][0])}</div>
         <div class="p">${esc([heure(r), [r.de, r.a].filter(Boolean).join(' → ')].filter(Boolean).join(' · '))}</div>
         ${r.confirmation ? `<div class="p">Réf. ${esc(r.confirmation)}</div>` : ''}</div>${(r.photos || []).length ? `<div class="modes">${ico('image')}</div>` : ''}</button>`).join('')}
@@ -63,6 +66,7 @@
   document.addEventListener('click', e => {
     const t = e.target;
     let b;
+    if ((b = t.closest('[data-billet]'))) { e.stopPropagation(); const x = (trouver(b.dataset.v).reservations || []).find(r => r.id === b.dataset.billet); return x && Od.Vue.ouvrir(x.photos || []); }
     if ((b = t.closest('[data-resa]'))) { e.stopPropagation(); return detailResa(b.dataset.v, b.dataset.resa); }
     if ((b = t.closest('[data-resa-nouv]'))) return editeurResa(b.dataset.resaNouv, null);
     if ((b = t.closest('[data-dep]'))) { e.stopPropagation(); return editeurDep(b.dataset.v, b.dataset.dep); }
@@ -72,34 +76,18 @@
   }, true);
 
   /* ---------- Réservations ---------- */
-  async function compresser(f) {
-    const img = await createImageBitmap(f), r = Math.min(1, 1800 / Math.max(img.width, img.height));
-    const c = document.createElement('canvas'); c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    return new Uint8Array(await (await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.85))).arrayBuffer());
-  }
-  async function vignettes(ids, cible, retirer) {
-    for (const id of ids) {
-      const o = await Od.lire('photo:' + id); if (!o) continue;
-      const u = URL.createObjectURL(new Blob([o], { type: 'image/jpeg' }));
-      const f = document.createElement('div'); f.className = 'vignette';
-      const im = document.createElement('img'); im.src = u; im.alt = 'Billet'; im.onclick = () => { const v = document.createElement('div'); v.className = 'visionneuse'; const i2 = document.createElement('img'); i2.src = u; v.append(i2); v.onclick = () => v.remove(); document.body.append(v); };
-      f.append(im);
-      if (retirer) { const x = document.createElement('button'); x.className = 'mini'; x.innerHTML = ico('x'); x.setAttribute('aria-label', 'Retirer'); x.onclick = () => retirer(id, f); f.append(x); }
-      cible.append(f);
-    }
-  }
+  const vignettes = Od.Vue.vignettes;
   function detailResa(vid, id) {
     const v = trouver(vid), r = v && (v.reservations || []).find(x => x.id === id); if (!r) return;
     const kv = (k, val, copie) => val ? `<div class="kv"><span>${k}</span><b>${esc(val)}</b>${copie ? `<button class="mini" data-copie="${esc(val)}" aria-label="Copier">${ico('copier')}</button>` : ''}</div>` : '';
     ui.ouvrir({
-      titre: r.titre || TYPES[r.type][0],
-      corps: `<div class="statut">${ico(TYPES[r.type][1])}${TYPES[r.type][0]}</div><div class="kvs">
+      titre: r.titre || TYPES[r.type][0], retour: () => ui.detailVoyage(vid),
+      corps: `<div class="statut">${ico(TYPES[r.type][1])}${TYPES[r.type][0]}</div>${(r.photos || []).length ? `<button class="bouton plein" style="width:100%;margin-bottom:12px" data-billet="${r.id}" data-v="${vid}">${ico('billet')}Voir le billet</button>` : ''}<div class="kvs">
         ${kv('Date', heure(r))}${kv('De', r.de)}${kv('À', r.a)}${kv('Fin / arrivée', [r.dateFin ? Od.date(r.dateFin) : '', r.heureFin].filter(Boolean).join(' · '))}
         ${kv('Compagnie / n°', r.numero, true)}${kv('Réf. de réservation', r.confirmation, true)}${kv('Adresse', r.adresse, true)}${kv('Contact', r.contact, true)}
         ${r.prix != null ? kv('Prix', fmt(r.prix, r.devise || 'EUR')) : ''}</div>
         ${r.notes ? `<div class="note-texte">${esc(r.notes)}</div>` : ''}<div class="vignettes" id="rd-vig"></div>
-        ${r.adresse ? `<a class="bouton ligne" style="width:100%;margin-top:12px" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.adresse)}" data-externe>${ico('carte')}Ouvrir l’adresse dans Maps</a>` : ''}`,
+        ${r.adresse ? `<a class="bouton ligne" style="width:100%;margin-top:12px" href="${esc(Od.lienMaps(r.adresse))}" data-externe>${ico('carte')}Ouvrir l’adresse dans Maps</a>` : ''}`,
       pied: `<button class="bouton ligne" id="rd-retour">Voyage</button><button class="bouton ligne" id="rd-modif">${ico('crayon')}Modifier</button><button class="bouton danger" id="rd-suppr" aria-label="Supprimer">${ico('poubelle')}</button>`
     });
     vignettes(r.photos || [], $('#rd-vig'));
@@ -110,10 +98,11 @@
       $('#f-pied').innerHTML = '<button class="bouton ligne" id="rd-non">Annuler</button><button class="bouton danger" id="rd-oui">Supprimer</button>';
       $('#rd-non').onclick = () => detailResa(vid, id);
       $('#rd-oui').onclick = async () => {
-        for (const p of r.photos || []) await Od.supprimer('photo:' + p);
-        v.reservations = v.reservations.filter(x => x.id !== id);
-        v.depenses = (v.depenses || []).filter(x => x.resaId !== id);
-        sauver(); ui.detailVoyage(vid); ui.toast('Réservation supprimée');
+        const resas = v.reservations, deps = v.depenses;
+        v.reservations = resas.filter(x => x.id !== id);
+        v.depenses = (deps || []).filter(x => x.resaId !== id);
+        sauver(); ui.detailVoyage(vid);
+        ui.annulable('Réservation supprimée', () => { v.reservations = resas; v.depenses = deps; sauver(); ui.detailVoyage(vid); });
       };
     };
   }
@@ -123,7 +112,7 @@
     const nouvelles = [], retirees = [];
     const champ = (id, lab, val, attrs = '') => `<label class="champ"><span>${lab}</span><input type="text" class="saisie" id="${id}" value="${esc(val ?? '')}" ${attrs}></label>`;
     ui.ouvrir({
-      titre: r ? 'Modifier la réservation' : 'Nouvelle réservation', pleine: true, corps: `
+      titre: r ? 'Modifier la réservation' : 'Nouvelle réservation', pleine: true, garde: true, retour: () => (r ? detailResa(vid, r.id) : ui.detailVoyage(vid)), corps: `
         <div class="champ"><span>Type</span><div class="chips" id="re-types">${Object.entries(TYPES).map(([k, [t, i]]) => `<button class="chip ${ed.type === k ? 'on' : ''}" data-t="${k}">${ico(i)}${t}</button>`).join('')}</div></div>
         ${champ('re-titre', 'Titre', ed.titre, 'placeholder="Ex. : Vol Saragosse – Athènes, Hôtel Plaka" maxlength="80"')}
         ${ui.blocDates('resa-d', 'jour', [{ id: 're-date', label: 'Date (départ / arrivée à l’hôtel)', txt: Od.saisieDepuisIso(ed.date, 'jour') }])}
@@ -137,9 +126,9 @@
         <div class="deux">${champ('re-prix', 'Prix (facultatif)', ed.prix ?? '', 'inputmode="decimal"')}<label class="champ"><span>Devise</span><select class="saisie" id="re-dev">${DEVISES.map(d => `<option ${d === (ed.devise || 'EUR') ? 'selected' : ''}>${d}</option>`).join('')}</select></label></div>
         <p class="ligne-info" style="margin-top:-8px">Le prix est ajouté automatiquement au budget du voyage.</p>
         <label class="champ"><span>Notes</span><textarea class="saisie zone" id="re-notes" rows="3">${esc(ed.notes)}</textarea></label>
-        <div class="champ"><span>Billet, carte d’embarquement, confirmation (photo ou capture)</span><div class="vignettes" id="re-vig"></div>
+        <div class="champ"><span>Billet, carte d’embarquement, confirmation (photo, capture ou PDF)</span><div class="vignettes" id="re-vig"></div>
           <div class="deux" style="margin-top:8px"><label class="bouton ligne">${ico('image')}Photographier<input type="file" accept="image/*" capture="environment" class="re-photo" hidden></label>
-          <label class="bouton ligne">${ico('document')}Choisir une image<input type="file" accept="image/*" class="re-photo" hidden></label></div></div>
+          <label class="bouton ligne">${ico('document')}Image ou PDF<input type="file" accept="image/*,application/pdf" class="re-photo" hidden></label></div></div>
         <div class="erreur" id="re-err" role="alert"></div>`,
       pied: `<button class="bouton ligne" id="re-non">Annuler</button><button class="bouton plein" id="re-ok">Enregistrer</button>`,
       fermeture: () => { for (const id of nouvelles) Od.supprimer('photo:' + id); }
@@ -150,7 +139,7 @@
     ['re-heure', 're-heure-fin'].forEach(id => { $('#' + id).addEventListener('input', e => { const c = e.target.value.replace(/\D/g, '').slice(0, 4); e.target.value = c.length > 2 ? c.slice(0, 2) + ':' + c.slice(2) : c; }); });
     document.querySelectorAll('.re-photo').forEach(i => { i.onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
-      try { const id = Od.id(); await Od.ecrire('photo:' + id, await compresser(f)); ed.photos.push(id); nouvelles.push(id); await vignettes([id], $('#re-vig'), retirer); } catch { ui.toast('Image illisible'); }
+      try { const id = Od.id(); if (!await Od.ecrire('photo:' + id, await Od.Vue.lireFichier(f))) { Od.nonEcrits.delete('photo:' + id); throw new Error('Pas enregistré : mémoire du téléphone pleine ?'); } ed.photos.push(id); nouvelles.push(id); await vignettes([id], $('#re-vig'), retirer); } catch (x) { ui.toast(x.message || 'Fichier illisible'); }
       e.target.value = '';
     }; });
     $('#re-non').onclick = () => { for (const id of nouvelles) Od.supprimer('photo:' + id); nouvelles.length = 0; r ? detailResa(vid, r.id) : ui.detailVoyage(vid); };
@@ -163,13 +152,12 @@
       const prixTxt = $('#re-prix').value.trim(), prix = prixTxt ? lireMontant(prixTxt) : null;
       if (prixTxt && prix == null) return err('Prix illisible (ex. 129,90).');
       Object.assign(ed, { titre: $('#re-titre').value.trim(), date, dateFin, heure: h, heureFin: hf, de: $('#re-de').value.trim(), a: $('#re-a').value.trim(), numero: $('#re-num').value.trim(), confirmation: $('#re-conf').value.trim(), adresse: $('#re-adr').value.trim(), contact: $('#re-contact').value.trim(), prix, devise: $('#re-dev').value, notes: $('#re-notes').value.trim() });
-      for (const id of retirees) await Od.supprimer('photo:' + id);
       nouvelles.length = 0;
       v.reservations = r ? v.reservations.map(x => (x.id === ed.id ? ed : x)) : [...(v.reservations || []), ed];
       // dépense liée au prix
       v.depenses = (v.depenses || []).filter(x => x.resaId !== ed.id);
       if (prix != null) v.depenses.push({ id: Od.id(), resaId: ed.id, libelle: ed.titre || TYPES[ed.type][0], montant: prix, devise: ed.devise, cat: CAT_TYPE[ed.type], date: ed.date });
-      sauver(); detailResa(vid, ed.id); ui.toast(r ? 'Réservation modifiée' : 'Réservation ajoutée');
+      const ok = await sauver(); detailResa(vid, ed.id); if (ok) ui.toast(r ? 'Réservation modifiée' : 'Réservation ajoutée');
     };
   }
 
@@ -178,9 +166,9 @@
     const v = trouver(vid); if (!v) return;
     const x = id ? (v.depenses || []).find(d => d.id === id) : null;
     const der = (v.depenses || []).slice(-1)[0];
-    const ed = x ? { ...x } : { id: Od.id(), libelle: '', montant: null, devise: (der && der.devise) || 'EUR', cat: 'repas', date: new Date().toISOString().slice(0, 10) };
+    const ed = x ? { ...x } : { id: Od.id(), libelle: '', montant: null, devise: (der && der.devise) || 'EUR', cat: 'repas', date: Od.auj() };
     ui.ouvrir({
-      titre: x ? 'Modifier la dépense' : 'Nouvelle dépense', corps: `
+      titre: x ? 'Modifier la dépense' : 'Nouvelle dépense', garde: true, retour: () => rafraichir(vid), corps: `
         <div class="deux"><label class="champ"><span>Montant</span><input type="text" class="saisie" id="dp-m" inputmode="decimal" value="${esc(ed.montant ?? '')}"></label>
         <label class="champ"><span>Devise</span><select class="saisie" id="dp-dev">${DEVISES.map(d => `<option ${d === ed.devise ? 'selected' : ''}>${d}</option>`).join('')}</select></label></div>
         <label class="champ"><span>Libellé</span><input type="text" class="saisie" id="dp-l" value="${esc(ed.libelle)}" maxlength="60" placeholder="Ex. : dîner, musée, taxi"></label>
@@ -193,7 +181,7 @@
     if (!x) setTimeout(() => { const m = $('#dp-m'); m && m.focus(); }, 260);
     $('#dp-cats').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; ed.cat = b.dataset.c; $('#dp-cats').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); };
     $('#dp-non').onclick = () => rafraichir(vid);
-    if (x) $('#dp-suppr').onclick = () => { v.depenses = v.depenses.filter(d => d.id !== x.id); sauver(); rafraichir(vid); ui.toast('Dépense supprimée'); };
+    if (x) $('#dp-suppr').onclick = () => { const deps = v.depenses; v.depenses = deps.filter(d => d.id !== x.id); sauver(); rafraichir(vid); ui.annulable('Dépense supprimée', () => { v.depenses = deps; sauver(); rafraichir(vid); }); };
     $('#dp-ok').onclick = async () => {
       const m = lireMontant($('#dp-m').value);
       if (m == null || m <= 0) return ($('#dp-err').textContent = 'Indique un montant (ex. 24,50).');
@@ -202,14 +190,14 @@
       Object.assign(ed, { montant: m, devise: $('#dp-dev').value, libelle: $('#dp-l').value.trim(), date });
       v.depenses = x ? v.depenses.map(d => (d.id === ed.id ? ed : d)) : [...(v.depenses || []), ed];
       if (enEuros(ed.montant, ed.devise) == null) await majTaux(true);
-      sauver(); rafraichir(vid); ui.toast(x ? 'Dépense modifiée' : 'Dépense ajoutée');
+      const ok = await sauver(); rafraichir(vid); if (ok) ui.toast(x ? 'Dépense modifiée' : 'Dépense ajoutée');
       if (enEuros(ed.montant, ed.devise) == null) setTimeout(() => reglerTaux(vid, ed.devise), 400);
     };
   }
   function reglerBudget(vid) {
     const v = trouver(vid); if (!v) return;
     ui.ouvrir({
-      titre: 'Budget prévu', corps: `<label class="champ"><span>Montant total prévu (en euros)</span><input type="text" class="saisie" id="bp-m" inputmode="decimal" value="${esc((v.budget && v.budget.prevu) ?? '')}"></label>
+      titre: 'Budget prévu', garde: true, retour: () => rafraichir(vid), corps: `<label class="champ"><span>Montant total prévu (en euros)</span><input type="text" class="saisie" id="bp-m" inputmode="decimal" value="${esc((v.budget && v.budget.prevu) ?? '')}"></label>
         <p class="ligne-info">Laisse vide pour suivre les dépenses sans budget.</p><div class="erreur" id="bp-err"></div>`,
       pied: `<button class="bouton ligne" id="bp-non">Annuler</button><button class="bouton plein" id="bp-ok">Enregistrer</button>`
     });
@@ -222,7 +210,7 @@
   }
   function reglerTaux(vid, dev) {
     ui.ouvrir({
-      titre: `Taux de change ${dev}`, corps: `<p class="ligne-info">Ce taux n’est pas fourni par la Banque centrale européenne${navigator.onLine ? '' : ' (ou tu es hors ligne)'}. Indique combien vaut 1 € en ${dev} ; il servira pour tous tes voyages.</p>
+      titre: `Taux de change ${dev}`, garde: true, retour: () => rafraichir(vid), corps: `<p class="ligne-info">Ce taux n’est pas fourni par la Banque centrale européenne${navigator.onLine ? '' : ' (ou tu es hors ligne)'}. Indique combien vaut 1 € en ${dev} ; il servira pour tous tes voyages.</p>
         <label class="champ"><span>1 € = … ${dev}</span><input type="text" class="saisie" id="tx-m" inputmode="decimal" value="${esc(perso[dev] ?? '')}"></label><div class="erreur" id="tx-err"></div>`,
       pied: `<button class="bouton ligne" id="tx-non">Plus tard</button><button class="bouton plein" id="tx-ok">Enregistrer</button>`
     });

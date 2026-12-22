@@ -24,9 +24,9 @@
   }
 
   /* ---------- Navigation ---------- */
-  const ONGLETS = [['carte', 'Carte'], ['voyages', 'Voyages'], ['stats', 'Stats'], ['notes', 'Notes'], ['coffre', 'Coffre'], ['liens', 'Liens']];
+  const ONGLETS = [['carte', 'Carte'], ['voyages', 'Voyages'], ['stats', 'Stats'], ['notes', 'Notes'], ['liens', 'Liens']];
   function nav() {
-    $('#nav').innerHTML = ONGLETS.map(([id, nom]) => { const b = Od.badge ? Od.badge(id) : 0; return `<button data-onglet="${id}" class="${id === onglet ? 'on' : ''}" aria-label="${nom}${b ? ` (${b} alerte${b > 1 ? 's' : ''})` : ''}">${ico(id)}${b ? `<i class="badge-nav">${b}</i>` : ''}<span>${nom}</span></button>`; }).join('');
+    $('#nav').innerHTML = ONGLETS.map(([id, nom]) => `<button data-onglet="${id}" class="${id === onglet ? 'on' : ''}" ${id === onglet ? 'aria-current="page"' : ''}>${ico(id)}<span>${nom}</span></button>`).join('');
   }
   function aller(id) {
     onglet = id;
@@ -37,39 +37,78 @@
     if (id === 'stats' && Od.Stats) Od.Stats.afficher();
     if (id === 'notes' && Od.Notes) Od.Notes.liste();
     if (id === 'liens' && Od.Liens) Od.Liens.liste();
-    if (id === 'coffre' && Od.Coffre) Od.Coffre.afficher();
   }
   $('#nav').addEventListener('click', e => { const b = e.target.closest('[data-onglet]'); if (b) aller(b.dataset.onglet); });
 
-  /* ---------- Toast ---------- */
+  /* ---------- Toast (avec bouton facultatif) ---------- */
   let tt = 0;
-  function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('vu'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('vu'), 2200); }
+  function toast(m, action = '', clic = null, duree = clic ? 8000 : 2600) {
+    const t = $('#toast'); t.textContent = m; clearTimeout(tt);
+    if (clic) { const b = document.createElement('button'); b.textContent = action; b.onclick = () => { t.classList.remove('vu'); clic(); }; t.append(b); }
+    t.classList.toggle('actif', !!clic); t.classList.add('vu'); tt = setTimeout(() => t.classList.remove('vu', 'actif'), duree);
+  }
+  /** Suppression : 8 secondes pour revenir en arrière */
+  const annulable = (m, refaire) => toast(m, 'Annuler', refaire);
 
-  /* ---------- Feuille ---------- */
-  let surFermeture = null;
-  function ouvrir({ titre, corps, pied = '', pleine = false, fermeture = null }) {
-    delete $('#feuille').dataset.coffre;
+  /* ---------- Question (rend true ou false) ---------- */
+  let repondre = null;
+  function confirmer(texte, oui, non = 'Annuler', danger = false) {
+    if (repondre) repondre(false);
+    const d = $('#dialogue');
+    d.innerHTML = `<div class="dialogue-boite" role="alertdialog" aria-modal="true"><p>${esc(texte)}</p>${danger ? `<button class="bouton plein" data-rep="">${esc(non)}</button><button class="bouton danger" data-rep="1">${esc(oui)}</button>` : `<button class="bouton plein" data-rep="1">${esc(oui)}</button><button class="bouton ligne" data-rep="">${esc(non)}</button>`}</div>`;
+    d.hidden = false;
+    return new Promise(ok => { repondre = v => { repondre = null; d.hidden = true; d.innerHTML = ''; ok(v); }; });
+  }
+  $('#dialogue').addEventListener('click', e => { const b = e.target.closest('[data-rep]'); if (b && repondre) repondre(!!b.dataset.rep); });
+
+  /* ---------- Feuille ----------
+     garde : une saisie est en cours, on demande avant de la perdre ; retour : écran précédent (bouton Retour) */
+  let surFermeture = null, garde = false, modifie = false, precedent = null;
+  function ouvrir({ titre, corps, pied = '', pleine = false, page = false, fermeture = null, garde: g = false, dejaModifie = false, retour: prec = null }) {
     $('#f-titre').textContent = titre;
     $('#f-corps').innerHTML = corps;
     $('#f-corps').scrollTop = 0;
     const p = $('#f-pied'); p.innerHTML = pied; p.hidden = !pied;
-    $('#feuille').classList.toggle('pleine', pleine);
-    $('#feuille').classList.add('ouvert'); $('#voile').classList.add('ouvert');
-    surFermeture = fermeture;
+    const f = $('#feuille');
+    f.classList.toggle('pleine', pleine); f.classList.toggle('page', page);
+    f.classList.add('ouvert'); $('#voile').classList.add('ouvert');
+    surFermeture = fermeture; garde = g; modifie = dejaModifie; precedent = prec;
   }
+  function nettoyer() { const f = surFermeture; surFermeture = null; garde = modifie = false; if (f) f(); }
   function fermer() {
     if (Od.Valise) Od.Valise.filtre = null;
     if (Od.Alarme) Od.Alarme.fermeture();
     $('#feuille').classList.remove('ouvert'); $('#voile').classList.remove('ouvert');
-    const f = surFermeture; surFermeture = null; if (f) f();
+    precedent = null; nettoyer();
   }
   const ouverte = () => $('#feuille').classList.contains('ouvert');
-  $('#voile').addEventListener('click', fermer);
-  $('#f-fermer').addEventListener('click', fermer);
+  async function quitter(suite) {
+    if (garde && modifie && !await confirmer('Ta saisie n’est pas enregistrée.', 'Abandonner la saisie', 'Continuer la saisie', true)) return;
+    nettoyer(); suite();
+  }
+  ['input', 'change'].forEach(t => $('#f-corps').addEventListener(t, () => { modifie = true; }));
+  $('#f-corps').addEventListener('click', e => { if (e.target.closest('button') && !e.target.closest('[data-cal]')) modifie = true; });
+  $('#voile').addEventListener('click', () => quitter(fermer));
+  $('#f-fermer').innerHTML = ico('x');
+  $('#f-fermer').addEventListener('click', () => quitter(fermer));
 
-  /* ---------- Sauvegarde ---------- */
+  /* ---------- Enregistrement : true seulement si c'est réellement écrit ---------- */
   const sauver = () => Od.ecrire('voyages', voyages);
   const sauverReglages = () => Od.ecrire('reglages', reglages);
+  Od.surEchec = () => {
+    if (Od.panne) return;
+    const b = $('#non-enregistre');
+    b.innerHTML = `${ico('alerte')}<span>Pas enregistré : la mémoire du téléphone est peut-être pleine. Libère de la place, puis réessaie sans fermer l’appli.</span><b>Réessayer</b>`;
+    b.hidden = false;
+    b.onclick = async () => { if (await Od.reessayer()) { b.hidden = true; toast('Tout est enregistré'); } else toast('Toujours impossible d’enregistrer'); };
+  };
+  function ecranPanne() {
+    const z = $('#panne'); z.hidden = false;
+    z.innerHTML = `${ico('alerte')}<h2>Tes données ne se lisent pas</h2><p>Rien n’a été effacé, et l’appli n’enregistre rien tant que ce n’est pas réglé. Ferme l’appli et rouvre-la, ou redémarre le téléphone.</p>
+      <button class="bouton plein" id="pa-re">Réessayer</button><button class="bouton ligne" id="pa-sv">Restaurer une sauvegarde</button>`;
+    $('#pa-re').onclick = () => location.reload();
+    $('#pa-sv').onclick = () => { z.hidden = true; Od.Reglages.restaurer(); };
+  }
 
   /* ---------- Filtres ---------- */
   const filtreActif = () => { const f = reglages.filtres; return !!(f.annee || f.statut || f.modes.length); };
@@ -82,23 +121,39 @@
   /* ---------- Carte ---------- */
   function majCarte() {
     const b = Od.bilan(voyages);
-    $('#sous-titre').textContent = `${b.pays.size} pays · ${b.villes.size} ${b.villes.size > 1 ? 'villes' : 'ville'}`;
-    $('#stats-carte').innerHTML = `<div><b>${Od.nombre(b.km)}</b><span>km</span></div><div><b>${b.pct.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %</b><span>du monde</span></div><div><b>${b.trajets}</b><span>trajets</span></div>`;
+    $('#sous-titre').textContent = voyages.length ? `${b.pays.size} pays, ${b.villes.size} ${b.villes.size > 1 ? 'villes' : 'ville'}, ${Od.nombre(b.km)} km` : '';
     Od.Carte.donnees(filtrer(voyages), reglages.filtres.modes);
     $('#b-filtre').innerHTML = ico('filtre') + (filtreActif() ? '<span class="pastille"></span>' : '');
     infoCarte();
+    if (Od.Reglages) Od.Reglages.rappel();
+    if (onglet === 'carte') Od.Carte.taille();
+  }
+  /** Mode voyage : la prochaine réservation, avec son billet et son adresse à portée de pouce */
+  function carteResa(v) {
+    const c = Od.enCours(v), r = Od.prochaineResa(v);
+    const quand = c ? `jour ${c.jour} sur ${c.total}` : `départ ${Od.dans(v.debut)}`;
+    if (!r) return c ? `<button class="carte-info" data-voyage="${v.id}"><div class="ic">${ico('voyages')}</div><div><div class="k">En voyage, ${quand}</div><div class="v">${esc(v.titre)}</div><div class="d">${esc(Od.periode(v))}</div></div></button>` : '';
+    const date = r.date ? new Date(r.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '';
+    const actions = [(r.photos || []).length ? `<button class="bouton plein" data-billet="${r.id}" data-v="${v.id}">${ico('billet')}Billet</button>` : '',
+      r.adresse ? `<a class="bouton ligne" href="${esc(Od.lienMaps(r.adresse))}" data-externe>${ico('autre')}Adresse</a>` : '',
+      `<button class="bouton ligne" data-resa="${r.id}" data-v="${v.id}">Détails</button>`].filter(Boolean);
+    return `<div class="carte-resa"><button class="cr-tete" data-voyage="${v.id}"><span class="k"><span>${esc(v.titre)}, ${quand}</span><span>${esc(Od.jourRelatif(r.date))}</span></span>
+      <span class="v">${esc(r.titre || Od.Prepa.nomType(r.type))}</span><span class="d">${r.heure ? `<b>${esc(r.heure)}</b>, ` : ''}${esc(date)}</span></button><div class="cr-actions">${actions.join('')}</div></div>`;
   }
   function infoCarte() {
     const z = $('#info-carte');
     if (!voyages.length) {
       z.innerHTML = `<div class="carte-info" style="flex-direction:column;align-items:stretch;text-align:center">
-        <div class="v" style="font-family:var(--f-titre);font-weight:400">Ton globe attend son premier voyage</div>
+        <div class="v">Ton globe attend son premier voyage</div>
         <div class="vide-actions"><button class="bouton plein" style="flex:1" data-act="nouveau">${ico('plus')}Ajouter</button><button class="bouton ligne" style="flex:1" data-act="exemple">Voir un exemple</button></div></div>`;
       return;
     }
-    const auj = new Date().toISOString().slice(0, 10);
+    const auj = Od.auj();
     const prochain = voyages.filter(v => v.statut === 'prevu' && Od.finPeriode(v.fin || v.debut) >= auj).sort((a, b) => a.debut.localeCompare(b.debut))[0];
     if (prochain) {
+      const proche = Od.enCours(prochain) || (Od.precision(prochain.debut) === 'jour' && Od.ecartJours(auj, prochain.debut) <= 2);
+      const h = proche ? carteResa(prochain) : '';
+      if (h) { z.innerHTML = h; return; }
       const dest = prochain.etapes[prochain.etapes.length - 1].n === prochain.etapes[0].n && prochain.etapes.length > 2 ? prochain.etapes[1] : prochain.etapes[prochain.etapes.length - 1];
       z.innerHTML = `<button class="carte-info" data-voyage="${prochain.id}"><div class="ic">${ico(prochain.trajets[0]?.mode || 'avion')}</div><div><div class="k">Prochain départ</div><div class="v">${esc(prochain.titre || dest.n)}</div><div class="d">${prochain.debut ? `${esc(Od.date(prochain.debut))} · ${esc(Od.dans(prochain.debut))}` : 'dates à préciser'}</div></div>${prochain.valise && prochain.valise.length ? `<div class="r">${ico('valise')}<br><span class="num">${prochain.valise.filter(x => x.ok).length}/${prochain.valise.length}</span></div>` : ''}</button>`;
       return;
@@ -112,7 +167,7 @@
     if (a) {
       const act = a.dataset.act;
       if (act === 'nouveau') editeur(null);
-      else if (act === 'exemple') { voyages = [...voyages, ...Od.exemple()]; sauver(); tout(); Od.Carte.recentrer(); toast('Exemple ajouté — à effacer depuis Voyages'); }
+      else if (act === 'exemple') { voyages = [...voyages, ...Od.exemple()]; sauver(); tout(); Od.Carte.recentrer(); toast('Exemple ajouté, à effacer depuis Voyages'); }
       else if (act === 'maj') Od.Maj && Od.Maj.verifier(a);
       else if (act === 'reglages') Od.Reglages && Od.Reglages.ouvrir();
       else if (act === 'effacer-exemple') { voyages = voyages.filter(v => !v.demo); sauver(); tout(); toast('Exemple effacé'); }
@@ -138,8 +193,7 @@
     const g = reglages.vue === 'globe';
     $('#b-vue').innerHTML = ico(g ? 'carte' : 'globe');
     $('#b-vue').setAttribute('aria-label', g ? 'Passer en vue Atlas' : 'Passer en vue Globe');
-    $('#zone-carte').classList.toggle('vue-atlas', !g);
-    $('#legende-vue').textContent = g ? '' : 'Monde parcouru';
+    $('#e-carte').classList.toggle('vue-atlas', !g);
   }
 
   /* ---------- Filtres (feuille) ---------- */
@@ -177,8 +231,26 @@
     return `<button class="voyage" data-voyage="${v.id}"><div class="txt"><div class="t">${esc(v.titre)}</div>
       <div class="p">${esc(Od.resumeItineraire(v))}${via.length ? ' · via ' + esc(via.join(', ')) : ''}</div>
       <div class="p">${esc(Od.periode(v))}</div></div>
-      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">${v.statut === 'prevu' ? '<span class="etiquette">prévu</span>' : ''}<div class="modes">${modes.map(m => ico(m)).join('')}</div></div></button>`;
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">${Od.enCours(v) ? '<span class="etiquette pleine">en voyage</span>' : v.statut === 'prevu' ? '<span class="etiquette">prévu</span>' : ''}<div class="modes">${modes.map(m => ico(m)).join('')}</div></div></button>`;
   }
+  let recherche = '';
+  /** Titre, villes, pays, année : tous les mots tapés doivent s'y trouver */
+  function trouves() {
+    const mots = Od.norm(recherche).split(' ').filter(Boolean);
+    if (!mots.length) return voyages;
+    return voyages.filter(v => { const t = Od.norm([v.titre, ...Od.villesVoyage(v).flatMap(c => [c.n, Od.nomPays(c.cc)]), ...v.trajets.flatMap(x => (x.escales || []).map(e => e.ville.n)), Od.periode(v)].join(' ')); return mots.every(m => t.includes(m)); });
+  }
+  function resultats() {
+    const l = trouves();
+    const avenir = l.filter(v => v.statut === 'prevu').sort((a, c) => a.debut.localeCompare(c.debut));
+    const faits = l.filter(v => v.statut === 'fait').sort((a, c) => c.debut.localeCompare(a.debut));
+    const parAn = {};
+    faits.forEach(v => (parAn[Od.annee(v) || '—'] = parAn[Od.annee(v) || '—'] || []).push(v));
+    if (!l.length) return '<p class="ligne-info" style="margin-top:20px">Aucun voyage ne correspond.</p>';
+    return `${avenir.length ? `<div class="section-titre">À venir</div>${avenir.map(ligneVoyage).join('')}` : ''}
+      ${Object.keys(parAn).sort().reverse().map(a => `<div class="section-titre">${esc(a)}</div>${parAn[a].map(ligneVoyage).join('')}`).join('')}`;
+  }
+  $('#liste-voyages').addEventListener('input', e => { if (e.target.id === 'v-q') { recherche = e.target.value; $('#v-res').innerHTML = resultats(); } });
   function listeVoyages() {
     const b = Od.bilan(voyages);
     const z = $('#liste-voyages');
@@ -191,19 +263,15 @@
     const maxKm = Math.max(1, ...Object.values(b.kmMode));
     const barres = Od.MODES.filter(m => b.kmMode[m]).sort((x, y) => b.kmMode[y] - b.kmMode[x]).map(m =>
       `<div class="l"><span style="color:${Od.COUL_NUIT[m]}">${ico(m)}</span><span>${Od.NOM_MODE[m]}</span><div class="j"><i style="width:${(b.kmMode[m] / maxKm * 100).toFixed(1)}%;background:${Od.COUL_NUIT[m]}"></i></div><span class="km num">${Od.nombre(b.kmMode[m])} km</span></div>`).join('');
-    const avenir = voyages.filter(v => v.statut === 'prevu').sort((a, c) => a.debut.localeCompare(c.debut));
-    const faits = voyages.filter(v => v.statut === 'fait').sort((a, c) => c.debut.localeCompare(a.debut));
-    const parAn = {};
-    faits.forEach(v => (parAn[Od.annee(v) || '—'] = parAn[Od.annee(v) || '—'] || []).push(v));
     z.innerHTML = `
       ${voyages.some(v => v.demo) ? `<div class="bandeau">Voyages d'exemple affichés<button class="bouton ligne" data-act="effacer-exemple">Effacer</button></div>` : ''}
+      ${voyages.length > 5 ? `<input type="search" class="saisie" id="v-q" placeholder="Rechercher une ville, un pays, une année" aria-label="Rechercher un voyage" value="${esc(recherche)}" style="margin-bottom:12px">` : ''}
       <div class="grille-stats num">
         <div><b>${b.pays.size}</b><span>pays</span></div><div><b>${b.villes.size}</b><span>villes</span></div><div><b>${b.pct.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %</b><span>du monde</span></div>
         <div><b>${Od.nombre(b.km)}</b><span>km</span></div><div><b>${b.trajets}</b><span>trajets</span></div><div><b>${b.voyages}</b><span>voyages</span></div>
       </div>
       ${barres ? `<div class="barres">${barres}</div>` : ''}
-      ${avenir.length ? `<div class="section-titre">À venir</div>${avenir.map(ligneVoyage).join('')}` : ''}
-      ${Object.keys(parAn).sort().reverse().map(a => `<div class="section-titre">${esc(a)}</div>${parAn[a].map(ligneVoyage).join('')}`).join('')}
+      <div id="v-res">${resultats()}</div>
       <div class="pied"><button class="bouton ligne" data-act="reglages" style="margin-bottom:10px">${ico('roue')}Réglages et sauvegarde</button><br><button class="bouton ligne" data-act="maj" style="margin-bottom:14px">${ico('etoile')}Rechercher une mise à jour</button><br>Odyssée v${Od.VERSION}<br>Cartes : Natural Earth · Villes : GeoNames (CC BY 4.0)<br>Polices Jost et Fraunces (OFL) · Icônes Lucide (ISC)</div>`;
   }
   $('#b-nouveau').innerHTML = ico('plus') + 'Nouveau';
@@ -225,28 +293,53 @@
   }
   function detailVoyage(id) {
     const v = voyages.find(x => x.id === id); if (!v) return;
-    const coul = v.statut === 'prevu' ? '#f4c46b' : '#7fd6c2';
+    ed = null;
+    const c = Od.enCours(v), prevu = v.statut === 'prevu';
+    const etat = c ? `En voyage, jour ${c.jour} sur ${c.total}` : prevu ? 'Prévu' : 'Réalisé';
+    const S = {
+      billets: ['Billets', Od.Prepa.sectionReservations(v)],
+      itineraire: ['Itinéraire', `<div class="section-titre">Itinéraire · <span class="num">${Od.nombre(Od.kmVoyage(v))} km</span></div>${itineraire(v)}`],
+      avant: ['Avant de partir', Od.Avant.section(v)],
+      valise: [`Valise${v.valise && v.valise.length ? ` <span class="num">${v.valise.filter(x => x.ok).length}/${v.valise.length}</span>` : ''}`, Od.Valise.section(v)],
+      budget: ['Budget', Od.Prepa.sectionBudget(v)],
+      notes: ['Notes', Od.Notes.section({ type: 'voyage', voyageId: v.id })]
+    };
+    // en voyage et avant : les billets d'abord ; ensuite, ce sont les souvenirs
+    const ordre = (c ? ['billets', 'itineraire', 'valise', 'budget', 'notes'] : prevu ? ['billets', 'itineraire', 'avant', 'valise', 'budget', 'notes'] : ['itineraire', 'notes', 'billets', 'budget', 'valise']).filter(k => S[k][1]);
     ouvrir({
-      titre: v.titre,
-      corps: `<div class="statut"><i style="background:${coul}"></i>${v.statut === 'prevu' ? 'Prévu' : 'Réalisé'}${v.demo ? ' · exemple' : ''}</div>
-        <div class="ligne-info">${esc(Od.periode(v))} · <span class="num">${Od.nombre(Od.kmVoyage(v))} km</span></div>${itineraire(v)}${Od.Avant ? Od.Avant.section(v) : ''}${Od.Prepa ? Od.Prepa.sectionReservations(v) + Od.Prepa.sectionBudget(v) : ''}${Od.Valise ? Od.Valise.section(v) : ''}${Od.Notes ? Od.Notes.section({ type: 'voyage', voyageId: v.id }) : ''}`,
-      pied: `<button class="bouton ligne" id="d-voir">${ico('oeil')}Carte</button><button class="bouton ligne" id="d-modif">${ico('crayon')}Modifier</button><button class="bouton danger" id="d-suppr" aria-label="Supprimer">${ico('poubelle')}</button>`
+      titre: v.titre, page: true,
+      corps: `<div class="ligne-info f-dates">${esc(Od.periode(v))}<br>${etat}${v.demo ? ' · exemple' : ''}</div>
+        <div class="raccourcis" role="group" aria-label="Aller à">${ordre.map(k => `<button data-aller="${k}">${S[k][0]}</button>`).join('')}</div>
+        ${ordre.map(k => `<section data-s="${k}">${S[k][1]}</section>`).join('')}`,
+      pied: `<button class="bouton ligne" id="d-voir">${ico('carte')}Carte</button><button class="bouton ligne" id="d-modif">${ico('crayon')}Modifier</button><button class="bouton danger" id="d-suppr" aria-label="Supprimer">${ico('poubelle')}</button>`
     });
     $('#d-voir').onclick = () => { fermer(); aller('carte'); setTimeout(() => Od.Carte.cibler(v), 60); };
     $('#d-modif').onclick = () => editeur(v);
     $('#d-suppr').onclick = () => {
       $('#f-pied').innerHTML = `<button class="bouton ligne" id="d-non">Annuler</button><button class="bouton danger" id="d-oui">Supprimer ce voyage</button>`;
       $('#d-non').onclick = () => detailVoyage(id);
-      $('#d-oui').onclick = () => { if (Od.Alarme) Od.Alarme.annuler(v); voyages = voyages.filter(x => x.id !== id); sauver(); fermer(); tout(); toast('Voyage supprimé'); };
+      $('#d-oui').onclick = () => {
+        const k = voyages.findIndex(x => x.id === id);
+        if (Od.Alarme) Od.Alarme.annuler(v);
+        voyages = voyages.filter(x => x.id !== id); sauver(); fermer(); tout();
+        // les photos des billets sont effacées au prochain démarrage (menage), donc « Annuler » rend tout
+        annulable('Voyage supprimé', () => { voyages.splice(k, 0, v); sauver(); tout(); if (Od.Alarme) Od.Alarme.planifier(v); toast('Voyage rétabli'); });
+      };
     };
   }
+  $('#f-corps').addEventListener('click', e => {
+    const b = e.target.closest('[data-aller]'); if (!b) return;
+    const c = $('#f-corps'), x = c.querySelector(`[data-s="${b.dataset.aller}"]`), h = c.querySelector('.raccourcis').offsetHeight;
+    c.scrollTop += x.getBoundingClientRect().top - c.getBoundingClientRect().top - h + 8;
+  });
 
   /* ---------- Fiches pays / ville ---------- */
   function fichePays(cc, nom) {
     const b = Od.bilan(voyages);
     const vs = voyages.filter(v => Od.villesVoyage(v).some(c => c.cc === cc) || v.trajets.some(t => (t.escales || []).some(e => e.ville.cc === cc)));
     const villes = [...b.villes.values()].filter(c => c.cc === cc);
-    const statut = b.pays.has(cc) ? ['Visité', '#7fd6c2'] : b.prevus.has(cc) ? ['Prévu', '#f4c46b'] : ['Pas encore visité', '#97a0c8'];
+    const vu = vs.some(v => v.statut === 'fait' && Od.villesVoyage(v).some(c => c.cc === cc)), prev = vs.some(v => v.statut === 'prevu' && Od.villesVoyage(v).some(c => c.cc === cc));
+    const statut = vu ? ['Visité', '#7fd6c2'] : prev ? ['Prévu', '#f4c46b'] : ['Pas encore visité', '#97a0c8'];
     ouvrir({
       titre: Od.nomPays(cc) || nom,
       corps: `<div class="statut"><i style="background:${statut[1]}"></i>${statut[0]}</div>
@@ -341,9 +434,10 @@
     edOrig = v;
     const base = v ? JSON.parse(JSON.stringify(v)) : { titre: '', statut: 'fait', debut: '', fin: '' };
     const prec = Od.precision(base.debut) || 'jour';
-    ed = { titre: base.titre, statut: base.statut, points: v ? versPoints(base) : [nouveauPoint(), nouveauPoint()],
+    // titre automatique : il suit les villes, on ne le fige donc pas dans le champ
+    ed = { titre: v && v.titre === titreAuto(v) ? '' : base.titre, statut: base.statut, points: v ? versPoints(base) : [nouveauPoint(), nouveauPoint()],
       dates: { prec, debut: Od.saisieDepuisIso(base.debut, prec), fin: Od.saisieDepuisIso(base.fin, prec) } };
-    ouvrir({ titre: v ? 'Modifier le voyage' : 'Nouveau voyage', corps: '', pleine: true, pied: `<button class="bouton ligne" id="ed-annuler">Annuler</button><button class="bouton plein" id="ed-ok">Enregistrer</button>`, fermeture: () => { ed = null; } });
+    ouvrir({ titre: v ? 'Modifier le voyage' : 'Nouveau voyage', corps: '', pleine: true, garde: true, retour: v ? () => detailVoyage(v.id) : null, pied: `<button class="bouton ligne" id="ed-annuler">Annuler</button><button class="bouton plein" id="ed-ok">Enregistrer</button>`, fermeture: () => { ed = null; } });
     rendreEditeur();
     $('#ed-annuler').onclick = () => { const o = edOrig; ed = null; o ? detailVoyage(o.id) : fermer(); };
     $('#ed-ok').onclick = enregistrer;
@@ -430,9 +524,9 @@
     if (p[0] === 'p' && ed && ed.points[+p[1]]) ed.points[+p[1]].ville = val;
   }
   /* Liste de propositions sous un champ ville : toujours entièrement visible (défilement interne) */
-  function boite(ch, items, { entete = '', vide = '' } = {}) {
+  function boite(ch, items, { entete = '', vide = '', ajout = '', tenir = false } = {}) {
     fermerSuggestions();
-    const box = document.createElement('div'); box.className = 'suggestions';
+    const box = document.createElement('div'); box.className = 'suggestions'; if (tenir) box.dataset.tenir = '1';
     if (entete) { const h = document.createElement('div'); h.className = 'entete-sugg'; h.textContent = entete; box.append(h); }
     if (!items.length && vide) { const d = document.createElement('div'); d.className = 'aucune'; d.textContent = vide; box.append(d); }
     items.forEach(v => {
@@ -448,6 +542,11 @@
       b.addEventListener('click', () => { choisirVille(ch, v); fermerSuggestions(); ch.querySelector('input').blur(); });
       box.append(b);
     });
+    if (ajout) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'sugg-ajout'; b.innerHTML = `${ico('autre')}<span class="g">Placer « ${esc(ajout)} » sur la carte</span>`;
+      b.addEventListener('pointerdown', ev => ev.preventDefault());
+      b.addEventListener('click', () => placer(ch, ajout)); box.append(b);
+    }
     ch.append(box);
     // hauteur limitée à l'espace visible au-dessus du clavier
     const vv = window.visualViewport, bas = vv ? vv.height + vv.offsetTop : innerHeight;
@@ -460,13 +559,35 @@
     const aj = document.querySelector('#f-corps .ajouts-etape');
     if (ed && aj) aj.innerHTML = htmlAjouts();
   }
+  /* ---------- Lieu absent de la base : on touche la carte ---------- */
+  let finPlacer = null;
+  function placer(ch, nom) {
+    fermerSuggestions(); document.activeElement && document.activeElement.blur();
+    const chemin = ch.dataset.chemin, k = +chemin.split(':')[1], voisin = [...ed.points.slice(0, k)].reverse().concat(ed.points.slice(k + 1)).find(p => villeOk(p.ville));
+    const avant = onglet; let point = null;
+    $('#feuille').classList.add('cachee'); $('#voile').classList.remove('ouvert'); aller('carte'); document.body.classList.add('placement');
+    const z = $('#placer'); z.hidden = false;
+    const rendre = () => {
+      z.innerHTML = `<p>${point ? `<b>${esc(nom)}</b>${point.pres ? `, près de ${esc(point.pres.n)} (${esc(Od.nomPays(point.pres.cc))})` : ''}` : `Zoome, puis touche l’endroit de <b>${esc(nom)}</b>.`}</p><div><button class="bouton ligne" id="pl-non">Annuler</button><button class="bouton plein" id="pl-ok" ${point && point.pres ? '' : 'disabled'}>Choisir</button></div>`;
+      $('#pl-non').onclick = () => finPlacer(false); $('#pl-ok').onclick = () => finPlacer(true);
+    };
+    finPlacer = async ok => {
+      finPlacer = null; Od.Carte.choisir(null); z.hidden = true; document.body.classList.remove('placement'); aller(avant);
+      $('#feuille').classList.remove('cachee'); $('#voile').classList.add('ouvert');
+      if (!ok || !ed) return;
+      const l = { n: nom, cc: point.pres.cc, lat: +point.lat.toFixed(3), lon: +point.lon.toFixed(3), pop: 0, pres: point.pres.n, perso: true };
+      await Od.ajouterLieu(l); ecrireChemin(chemin, l); modifie = true; garderPosition(rendreEditeur);
+    };
+    rendre(); setTimeout(() => { Od.Carte.taille(); if (voisin) Od.Carte.allerA(voisin.ville); }, 80);
+    Od.Carte.choisir(async p => { point = p; rendre(); p.pres = await Od.villeProche(p); if (point === p) rendre(); });
+  }
   async function suggerer(ch, q, choisir) {
     const num = ++rechercheN;
     if (choisir) ch._choisir = choisir;
     if (Od.norm(q).length < 2) { fermerSuggestions(); if (!q) rapides(ch); return; }
     const res = await Od.chercherVilles(q);
     if (num !== rechercheN) return;
-    boite(ch, res, { vide: 'Aucune ville trouvée. Essaie le nom local (ex. : Zaragoza) ou une ville proche.' });
+    boite(ch, res, { vide: 'Aucune ville trouvée. Essaie le nom local (ex. : Zaragoza).', ajout: ed && ch.dataset.chemin.startsWith('p:') ? q.trim() : '' });
   }
   /** Champ vide de l'éditeur de voyage : propose les villes déjà saisies dans ce voyage (retour, ville revisitée) */
   function rapides(ch) {
@@ -486,11 +607,12 @@
   });
   corpsF.addEventListener('focusout', e => {
     const ch = e.target.closest && e.target.closest('.ville-champ');
-    setTimeout(() => { if (!document.activeElement?.closest?.('.ville-champ')) fermerSuggestions(); }, 150);
+    setTimeout(() => { if (!document.activeElement?.closest?.('.ville-champ') && !document.querySelector('.suggestions[data-tenir]')) fermerSuggestions(); }, 150);
     // nom tapé en entier sans toucher la liste : on prend la ville correspondante
     if (ch && !ch.classList.contains('ok') && e.target.value.trim()) {
       Od.villeExacte(e.target.value).then(v => {
         if (!v || ch.classList.contains('ok') || !ch.isConnected) return;
+        if (v.choix) { ch.classList.add('a-revoir'); ch.querySelector('.pays').textContent = 'à préciser'; return; }
         choisirVille(ch, v);
         const act = document.activeElement, ch2 = act && act.closest && act.closest('.ville-champ');
         if (ch2 && !act.value) rapides(ch2); // met à jour la liste des villes du voyage
@@ -524,11 +646,25 @@
     if (!autres.length) return dep;
     return autres.length > 3 ? autres.slice(0, 3).join(', ') + '…' : autres.join(', ');
   }
+  /** Départ déplacé : propose de décaler d'autant l'alarme de valise et les réservations */
+  async function decaler(orig, v) {
+    if (Od.precision(orig.debut) !== 'jour' || Od.precision(v.debut) !== 'jour') return;
+    const n = Od.ecartJours(orig.debut, v.debut); if (!n) return;
+    const resas = (v.reservations || []).filter(x => x.date || x.dateFin), al = v.alarmeValise;
+    if (!resas.length && !al) return;
+    const quoi = [al ? 'l’alarme de valise' : '', resas.length ? `${resas.length} réservation${resas.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' et ');
+    if (!await confirmer(`Le départ est ${n > 0 ? 'repoussé' : 'avancé'} de ${Math.abs(n)} jour${Math.abs(n) > 1 ? 's' : ''}. Décaler aussi ${quoi} ?`, 'Décaler aussi', 'Laisser les anciennes dates')) return;
+    if (al) { v.alarmeValise = Od.ajouterJours(al.slice(0, 10), n) + al.slice(10); delete v.alarmeVue; }
+    for (const x of resas) { if (x.date) x.date = Od.ajouterJours(x.date, n); if (x.dateFin) x.dateFin = Od.ajouterJours(x.dateFin, n); }
+    for (const d of v.depenses || []) { const x = d.resaId && resas.find(y => y.id === d.resaId); if (x) d.date = x.date; }
+    await sauver(); tout();
+  }
   async function enregistrer() {
+    clearTimeout(rechercheT); rechercheN++; // une recherche encore en route ne doit pas remplacer la liste « Laquelle ? »
     const err = m => { $('#ed-erreur').textContent = m; $('#ed-erreur').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
     document.querySelectorAll('#f-corps .a-revoir').forEach(x => x.classList.remove('a-revoir'));
     // noms tapés sans toucher la liste : on retrouve la ville
-    for (const p of ed.points) if (!villeOk(p.ville) && p.ville && p.ville.texte) { const v = await Od.villeExacte(p.ville.texte); if (v) p.ville = v; }
+    for (const p of ed.points) if (!villeOk(p.ville) && p.ville && p.ville.texte) { const v = await Od.villeExacte(p.ville.texte); if (v && v.choix) p.ville.choix = v.choix; else if (v) p.ville = v; }
     // lignes laissées vides : on les ignore (il en faut au moins deux remplies)
     const remplis = ed.points.filter(p => villeOk(p.ville) || (p.ville && p.ville.texte && p.ville.texte.trim()));
     if (remplis.length >= 2) ed.points = remplis;
@@ -536,7 +672,8 @@
     const k = ed.points.findIndex(p => !villeOk(p.ville));
     if (k >= 0) {
       const p = ed.points[k], c = $(`#f-corps [data-chemin="p:${k}"]`);
-      if (c) { c.classList.add('a-revoir'); c.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+      if (c) { c.classList.add('a-revoir'); c.scrollIntoView({ block: 'center' }); }
+      if (c && p.ville && p.ville.choix) { boite(c, p.ville.choix, { entete: 'Laquelle ?', tenir: true }); return err(`Ville ${k + 1} : plusieurs villes s’appellent « ${p.ville.texte} ». Touche la bonne.`); }
       return err(p.ville && p.ville.texte ? `Ville ${k + 1} : « ${p.ville.texte} » n’est pas reconnue. Touche la bonne ville dans la liste qui s’affiche quand tu tapes.` : `Ville ${k + 1} : indique la ville.`);
     }
     // même ville deux fois de suite : on garde une seule fois, sans bloquer
@@ -553,26 +690,38 @@
     v.titre = (ed.titre || '').trim() || titreAuto(v);
     if (edOrig && edOrig.demo) v.demo = true;
     if (edOrig) for (const k of ['valise', 'reservations', 'depenses', 'budget', 'avant', 'avantPerso', 'alarmeValise', 'alarmeVue']) if (edOrig[k]) v[k] = edOrig[k];
+    const modif = !!edOrig, avantModif = voyages, orig = edOrig;
     voyages = edOrig ? voyages.map(x => (x.id === v.id ? v : x)) : [...voyages, v];
-    const modif = !!edOrig;
-    sauver(); ed = null; tout();
+    if (!await sauver()) { voyages = avantModif; Od.nonEcrits.delete('voyages'); $('#non-enregistre').hidden = true; return err('Pas enregistré : la mémoire du téléphone est peut-être pleine. Libère de la place, puis touche de nouveau Enregistrer.'); }
+    ed = null; tout();
+    if (modif) await decaler(orig, v);
     if (modif && v.alarmeValise && Od.Alarme) Od.Alarme.planifier(v);
     detailVoyage(v.id);
     toast(modif ? 'Voyage modifié' : 'Voyage ajouté');
   }
 
-  /* ---------- Écrans « bientôt » ---------- */
-  const BIENTOT = {
-    coffre: ['coffre', 'Coffre-fort', 'Passeports, assurances, permis : chiffrés sur ton téléphone, avec alertes d’expiration. Il arrive à l’étape 3.']
-  };
-  document.querySelectorAll('[data-bientot]').forEach(z => { const [i, t, p] = BIENTOT[z.dataset.bientot]; z.innerHTML = `${ico(i)}<h3>${t}</h3><p>${p}</p>`; });
-
   /* ---------- Tout redessiner ---------- */
   function tout() { majCarte(); if (Od.Alarme) Od.Alarme.bandeau(); if (onglet === 'voyages') listeVoyages(); if (onglet === 'stats' && Od.Stats) Od.Stats.afficher(); }
 
+  /* ---------- Changement de jour ou retour dans l'appli : statuts et compteurs à jour ---------- */
+  let jourVu = Od.auj();
+  function recalculer(force) {
+    if (!force && jourVu === Od.auj()) return;
+    jourVu = Od.auj();
+    let corrige = false;
+    for (const x of voyages) { const s = Od.statutAuto(x.debut, x.fin, x.statut); if (s !== x.statut) { x.statut = s; corrige = true; } }
+    if (corrige) sauver();
+    if (!finPlacer) tout();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') recalculer(true); });
+  setInterval(() => { recalculer(); if (onglet === 'carte' && !ouverte() && !finPlacer) infoCarte(); }, 60000);
+
   /* ---------- Bouton retour Android ---------- */
   function retour() {
-    if (ouverte()) { if (ed && edOrig) detailVoyage(edOrig.id); else { ed = null; fermer(); } return true; }
+    if (repondre) { repondre(false); return true; }
+    if (Od.Vue && Od.Vue.fermer()) return true;
+    if (finPlacer) { finPlacer(false); return true; }
+    if (ouverte()) { const f = precedent || fermer; quitter(f); return true; }
     if (onglet !== 'carte') { aller('carte'); return true; }
     return false;
   }
@@ -580,16 +729,27 @@
   if (Od.natif()) {
     const App = Od.plugin('App');
     App.addListener('backButton', () => { if (!retour()) App.exitApp(); });
+    App.addListener('appStateChange', e => { if (e && e.isActive) recalculer(true); });
+  }
+  Od.lienMaps = a => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a);
+
+  /** Photos de billets qui n'appartiennent plus à aucune réservation */
+  async function menage() {
+    if (Od.panne || ouverte() || $('#toast').classList.contains('actif')) return;
+    const l = await Od.lire('voyages', []); if (Od.panne || !Array.isArray(l) || !l.length) return;
+    const utiles = new Set(l.flatMap(v => (v.reservations || []).flatMap(x => (x.photos || []).map(i => 'photo:' + i))));
+    for (const c of await Od.cles()) if (String(c).startsWith('photo:') && !utiles.has(c)) await Od.supprimer(c);
   }
 
   /* ---------- API pour les autres modules ---------- */
-  Od.ui = { ongletActif: () => onglet, sauverVoyages: () => { sauver(); tout(); }, nav, blocDates, ouvrir, fermer, toast, aller, detailVoyage, fichePays, ficheVille, suggerer, fermerSuggestions, champVille, voyages: () => voyages, ouverte };
+  Od.ui = { ongletActif: () => onglet, sauverVoyages: () => { const p = sauver(); tout(); return p; }, confirmer, annulable, retour, recalculer, majInfo: infoCarte, nav, blocDates, ouvrir, fermer, toast, aller, detailVoyage, fichePays, ficheVille, suggerer, fermerSuggestions, champVille, voyages: () => voyages, ouverte };
 
   /* ---------- Démarrage ---------- */
   async function demarrer() {
     ciel(); addEventListener('resize', ciel);
     nav(); boutonsCarte();
     const [v, r] = await Promise.all([Od.lire('voyages', []), Od.lire('reglages', null), Od.chargerNomsPays()]);
+    if (Od.panne) { ecranPanne(); }
     voyages = Array.isArray(v) ? v : [];
     // statut recalculé d'après les dates (un voyage à venir ne peut pas être « réalisé », et inversement)
     let corrige = false;
@@ -600,9 +760,10 @@
     Od.Carte.setVue(reglages.vue); majBoutonVue();
     majCarte();
     Od.Carte.recentrer(true);
+    setTimeout(() => menage().catch(e => console.warn(e)), 6000);
     setTimeout(() => Od.chargerVilles(), 1500); // prépare la recherche de villes
   }
-  demarrer().catch(e => { console.error(e); toast('Erreur au démarrage : ' + e.message); });
+  Od.demarre = demarrer().then(() => true, e => { console.error(e); toast('Erreur au démarrage : ' + e.message); return false; });
 
   if ('serviceWorker' in navigator && !(Cap && Cap.isNativePlatform && Cap.isNativePlatform()) && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});

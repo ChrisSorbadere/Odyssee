@@ -20,7 +20,7 @@
     ['trains', 'SNCF Connect', 'https://www.sncf-connect.com', 'Trains en France'],
     ['trains', 'Trainline', 'https://www.thetrainline.com/fr', 'Trains et bus en Europe'],
     ['trains', 'BlaBlaCar', 'https://www.blablacar.fr', 'Covoiturage et bus'],
-    ['place', 'Google Traduction', 'https://translate.google.com', 'Traduction en direct : bouton « Conversation » de l’appli'],
+    ['place', 'Google Traduction', 'https://translate.google.com', 'Bouton « Conversation » pour parler en direct'],
     ['place', 'Google Maps', 'https://www.google.com/maps', 'Itinéraires ; cartes téléchargeables hors ligne dans l’appli'],
     ['place', 'Rome2Rio', 'https://www.rome2rio.com/fr', 'Comment aller d’un point à un autre'],
     ['place', 'Convertisseur XE', 'https://www.xe.com/fr/currencyconverter/', 'Taux de change'],
@@ -127,7 +127,7 @@
     edOrig = l;
     ed = l ? { ...l } : { nom: '', url: 'https://', desc: '', cat: 'perso' };
     ui.ouvrir({
-      titre: l ? 'Modifier le lien' : 'Nouveau lien', corps: '', fermeture: () => { ed = null; },
+      titre: l ? 'Modifier le lien' : 'Nouveau lien', corps: '', garde: true, fermeture: () => { ed = null; },
       pied: `${l ? `<button class="bouton danger" id="le-suppr" aria-label="Supprimer">${ico('poubelle')}</button>` : ''}<button class="bouton ligne" id="le-annuler">Annuler</button><button class="bouton plein" id="le-ok">Enregistrer</button>`
     });
     $('#f-corps').innerHTML = `
@@ -150,7 +150,7 @@
     if (l) $('#le-suppr').onclick = () => {
       $('#f-pied').innerHTML = '<button class="bouton ligne" id="le-non">Annuler</button><button class="bouton danger" id="le-oui">Supprimer ce lien</button>';
       $('#le-non').onclick = () => editeur(l);
-      $('#le-oui').onclick = () => { liens = liens.filter(x => x.id !== l.id); sauver(); ui.fermer(); L.liste(); ui.toast('Lien supprimé'); };
+      $('#le-oui').onclick = () => { const avant = liens; liens = liens.filter(x => x.id !== l.id); sauver(); ui.fermer(); L.liste(); ui.annulable('Lien supprimé', () => { liens = avant; sauver(); L.liste(); }); };
     };
   }
 
