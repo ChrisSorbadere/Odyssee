@@ -174,6 +174,8 @@ def t11_billets(b):
     ok(pg.evaluate("Od.cles().then(l=>l.filter(k=>k.startsWith('photo:')).length)") == 0, 'billets sans voyage effacés au démarrage suivant')
 @T
 def t12_mode_voyage(b):
+    # photo ajoutée après l'ouverture : jamais effacée par le ménage
+    c, pg = ctx(b, quand=None); seme(pg, [fut()], {'photo:vieux': [1]}); pg.evaluate("Od.ecrire('photo:neuf',[1])"); pg.wait_for_timeout(7000); ok(pg.evaluate("Od.cles().then(l=>l.filter(k=>k.startsWith('photo:')).join())") == 'photo:neuf', 'ménage : seulement les billets orphelins à l’ouverture'); c.close()
     r = [resa(id='a', titre='Vol passé', date='2027-02-10'), resa(id='b', type='bateau', titre='Ferry', date='2027-02-13', heure='14:00', adresse='Port du Pirée', photos=['p1']), resa(id='c', titre='Retour', date='2027-02-17', heure='19:25')]
     c, pg = ctx(b, quand='2027-02-12T18:00:00+02:00', tz='Europe/Athens'); seme(pg, [fut(reservations=r)], {'photo:p1': [1]}); pg.evaluate("a=>Od.ecrire('photo:p1',new Uint8Array(a))", list(image(pg)))
     t = pg.inner_text('#info-carte'); ok('jour 3 sur 8' in t and 'Demain' in t and 'Ferry' in t, 'en voyage : prochaine réservation sur la carte')

@@ -734,11 +734,12 @@
   Od.lienMaps = a => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a);
 
   /** Photos de billets qui n'appartiennent plus à aucune réservation */
+  let photosAuDemarrage = []; // jamais une photo ajoutée depuis l'ouverture
   async function menage() {
     if (Od.panne || ouverte() || $('#toast').classList.contains('actif')) return;
     const l = await Od.lire('voyages', []); if (Od.panne || !Array.isArray(l) || !l.length) return;
     const utiles = new Set(l.flatMap(v => (v.reservations || []).flatMap(x => (x.photos || []).map(i => 'photo:' + i))));
-    for (const c of await Od.cles()) if (String(c).startsWith('photo:') && !utiles.has(c)) await Od.supprimer(c);
+    for (const c of photosAuDemarrage) if (!utiles.has(c)) await Od.supprimer(c);
   }
 
   /* ---------- API pour les autres modules ---------- */
@@ -750,6 +751,7 @@
     nav(); boutonsCarte();
     const [v, r] = await Promise.all([Od.lire('voyages', []), Od.lire('reglages', null), Od.chargerNomsPays()]);
     if (Od.panne) { ecranPanne(); }
+    else photosAuDemarrage = (await Od.cles().catch(() => [])).filter(c => String(c).startsWith('photo:'));
     voyages = Array.isArray(v) ? v : [];
     // statut recalculé d'après les dates (un voyage à venir ne peut pas être « réalisé », et inversement)
     let corrige = false;

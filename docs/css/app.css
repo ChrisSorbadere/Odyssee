@@ -387,3 +387,5 @@ div.alerte-valise .t{min-height:44px;text-align:left;white-space:normal}
 .alerte-valise{position:relative}
 .vue-atlas .entete{text-shadow:0 0 4px #fff,0 0 4px #fff,0 0 6px #fff}
 .feuille .f-pied .bouton{min-width:0;padding:4px 10px}
+#e-carte .alerte-valise{background:#2a2a4a;border-color:#f7cb75aa}
+#e-carte.vue-atlas .alerte-valise{background:#fff;border-color:#10282b55}
