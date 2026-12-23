@@ -14,6 +14,7 @@
 - [2026-12-13] Chaque version (modif web dans `docs/` uniquement) : incrémenter Od.VERSION, package.json, docs/version.json (+ copie /version.json) et CACHE_VERSION — sinon la mise à jour ne voit rien.
 
 ## Pièges rencontrés
+- [2026-12-23] Essai « maj » sur émulateur : ajouter les voyages hors ligne et vérifier qu'ils sont là AVANT la mise à jour, sinon elle s'applique avant et l'appli paraît vidée.
 - [2026-12-23] Une croix sur chaque ligne + liste qui remonte : un double appui supprimait deux éléments, « Annuler » n'en rendait qu'un. Annuler par identifiant, jamais par position.
 - [2026-12-23] Fusion 0.9.0 : `v.valise`, `avant-modele` et `valise-modele` restent dans la base, non utilisés (sécurité, anciennes sauvegardes) ; la conversion se refait si `preparatifs-base` manque.
 - [2026-12-22] « Aujourd'hui » : `toISOString()` donne la date universelle (fausse le soir aux Antilles) — toujours `Od.auj()`.

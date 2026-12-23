@@ -11,15 +11,24 @@ for n in re.findall(r'<node[^>]*>',open('/tmp/v.xml',encoding='utf8').read()):
     if sys.argv[1] in n:
         a=list(map(int,re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n).groups())); print((a[0]+a[2])//2,(a[1]+a[3])//2); break" "$1")
     [ -n "$XY" ] && { adb shell input tap $XY; return 0; }; sleep 3; done; echo "introuvable : $1"; return 1; }
-adb shell settings put global stay_on_while_plugged_in 3
+adb shell settings put global hide_error_dialogs 1; adb shell settings put global stay_on_while_plugged_in 3
 adb shell settings put global auto_time_zone 0; adb shell cmd alarm set-timezone Europe/Madrid
 if [ "$ESSAI" = maj ]; then
   # après publication : l'ancienne appli installée se met à jour toute seule, sans APK
-  adb install /tmp/ancien.apk; adb shell am start -n $P/.MainActivity; sleep 3; toucher "Voir un exemple"; sleep 2; voir maj1
-  adb shell input keyevent HOME; sleep 2; adb shell am force-stop $P; adb shell am start -n $P/.MainActivity; sleep 45; voir maj2; toucher "Voyages"; sleep 2; voir maj3
-  adb shell uiautomator dump /sdcard/v.xml; adb pull /sdcard/v.xml $O/v.xml
-  adb logcat -d | grep -iE "LiveUpdate|chromium.*(Uncaught|Error)|AndroidRuntime" | tail -40 > $O/logcat.txt
-  exit 0
+  # hors ligne d'abord : sinon la mise à jour s'applique avant que les voyages d'exemple soient ajoutés
+  adb shell svc wifi disable; adb shell svc data disable; sleep 5
+  adb install /tmp/ancien.apk; adb shell am start -W -n $P/.MainActivity; sleep 15
+  present() { adb shell uiautomator dump /sdcard/v.xml >/dev/null; adb pull /sdcard/v.xml /tmp/v.xml >/dev/null; grep -q "$1" /tmp/v.xml; }
+  for i in 1 2 3 4; do present "Voir un exemple" && toucher "Voir un exemple"; sleep 5; present "Prochain départ" && break; done
+  present "Prochain départ" && echo "avant : voyages présents" > $O/tests.txt || { echo "essai non valable : voyages non ajoutés"; voir maj1; exit 1; }
+  toucher "Voyages"; sleep 2; voir maj1
+  adb shell input keyevent HOME; sleep 5; adb shell svc wifi enable; adb shell svc data enable; sleep 15
+  # la relance qui suit aussitôt un arrêt forcé peut être ignorée : attendre, puis rouvrir et vérifier que l'appli est devant
+  adb shell am force-stop $P; sleep 8; adb logcat -c; adb shell am start -W -n $P/.MainActivity; sleep 45; adb shell dumpsys activity activities | grep -m1 topResumed >> $O/tests.txt; voir maj2
+  toucher "Voyages"; sleep 2; voir maj3; toucher "Athènes" && echo "après : voyages présents" >> $O/tests.txt; sleep 3; toucher "Préparatifs"; sleep 2; voir maj4
+  adb shell am force-stop $P; sleep 8; adb shell am start -W -n $P/.MainActivity; sleep 12; toucher "Voyages"; sleep 2; for i in 1 2 3 4; do adb shell input swipe 500 1800 500 500 200; sleep 1; done; voir maj5; adb shell dumpsys activity activities | grep -m1 topResumed >> $O/tests.txt
+  adb logcat -d | grep -iE "LiveUpdate|chromium.*(Uncaught|Error)|FATAL|Process: $P|am_crash" | tail -40 > $O/logcat.txt
+  grep -q "après : voyages présents" $O/tests.txt; exit $?
 fi
 # 1. APK publié signé, puis le nouvel APK signé par-dessus
 adb install /tmp/ancien.apk; adb shell am start -n $P/.MainActivity; sleep 8; toucher "Voir un exemple"; sleep 3; voir 1-ancien
