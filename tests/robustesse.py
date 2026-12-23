@@ -82,10 +82,10 @@ def t02_memoire_pleine(b):
     pg.evaluate("()=>{IDBObjectStore.prototype.put=__p}"); pg.click('#ed-ok'); pg.wait_for_timeout(1000)
     ok(pg.evaluate("Od.lire('voyages',[]).then(v=>v.length)") == 2, 'place libérée : le voyage s’enregistre')
     pg.evaluate("()=>{IDBObjectStore.prototype.put=function(v,k){const r=__p.call(this,v,k),t=this.transaction;r.onsuccess=()=>{try{t.abort()}catch{}};return r}}")
-    pg.locator('#f-corps [data-va]').first.count(); ouvrir(pg); pg.locator('[data-va=coche]').first.check(); pg.wait_for_timeout(500)
+    ouvrir(pg); pg.click('[data-avant][data-vue=valise]'); pg.wait_for_timeout(300); pg.locator('[data-av-coche]').first.check(); pg.wait_for_timeout(500)
     ok(pg.locator('#non-enregistre').is_visible(), 'case cochée non enregistrée : bandeau rouge')
     pg.evaluate("()=>{IDBObjectStore.prototype.put=__p}"); pg.click('#non-enregistre'); pg.wait_for_timeout(500)
-    ok(not pg.locator('#non-enregistre').is_visible() and pg.evaluate("Od.lire('voyages').then(v=>v[0].valise[0].ok)"), 'Réessayer : enregistré')
+    ok(not pg.locator('#non-enregistre').is_visible() and pg.evaluate("Od.lire('voyages').then(v=>Object.keys(v[0].avant).length===1)"), 'Réessayer : enregistré')
     a = pg.evaluate("()=>{IDBObjectStore.prototype.put=function(v,k){const r=__p.call(this,v,k),t=this.transaction;r.onsuccess=()=>{try{t.abort()}catch{}};return r};return Od.remplacerTout([['voyages',[]]]).then(()=>'ok',()=>'refus')}")
     pg.evaluate("()=>{IDBObjectStore.prototype.put=__p}"); ok(a == 'refus' and pg.evaluate("Od.lire('voyages').then(v=>v.length)") == 2, 'restauration ratée : ancien contenu intact')
 @T
@@ -182,7 +182,7 @@ def t12_mode_voyage(b):
     pg.click('#info-carte [data-billet]'); pg.wait_for_selector('.vue-page img'); ok(True, 'billet ouvert en 1 geste'); retour(pg)
     ok('Pir%C3%A9e' in pg.get_attribute('#info-carte a', 'href'), 'adresse en 1 geste')
     pg.evaluate("Od.ui.aller('voyages')"); ouvrir(pg); ok(pg.locator('#f-corps [data-resa]').first.inner_text().startswith('Ferry') and 'en retard' not in pg.inner_text('#f-corps'), 'fiche : billet à venir en premier, plus de « retard »')
-    pg.click('[data-aller=valise]'); pg.wait_for_timeout(200); y = pg.evaluate("document.querySelector('[data-va-titre]').getBoundingClientRect().top"); ok(60 < y < 260, f'raccourci Valise ({y:.0f} px)')
+    pg.click('[data-aller=avant]'); pg.wait_for_timeout(200); y = pg.evaluate("document.querySelector('[data-s=avant]').getBoundingClientRect().top"); ok(60 < y < 400, f'raccourci Préparatifs ({y:.0f} px)')
 @T
 def t13_titre(b):
     c, pg = ctx(b); seme(pg, [voyage('v1', 'Paris', 'fait', '2024-05-01', '2024-05-04', [ZGZ, PAR])]); ouvrir(pg); pg.click('#d-modif'); pg.wait_for_timeout(200)
@@ -238,6 +238,60 @@ def t19_fluidite(b):
         for i in range(5):
             pg.wait_for_timeout(900); o[f'{vue}{i}'] = pg.evaluate("""()=>new Promise(ok=>{const f=[];let p=performance.now(),n=0;const c=document.querySelector('#carte'),q=c.getBoundingClientRect();const pas=()=>{const a=performance.now();f.push(a-p);p=a;c.dispatchEvent(new WheelEvent('wheel',{deltaY:n%2?1:-1,clientX:180,clientY:300,cancelable:true}));if(++n<14)requestAnimationFrame(pas);else ok(Math.round(f.slice(3).sort((a,b)=>a-b)[5]))};requestAnimationFrame(pas)})"""); pg.evaluate('Od.Carte.zoomer(1.8)')
     print('      ms par image :', o)
+
+@T
+def t20_fusion_anciennes_donnees(b):
+    """0.8.0 → 0.9.0 : rien ne se perd (coches, ajouts, listes de base, voyages passés)"""
+    va = [dict(t='Passeport ou carte d’identité', ok=True), dict(t='Médicaments habituels', ok=True), dict(t='Maillot', ok=True), dict(t='Chargeur vélo', ok=False), dict(t='Maillot', ok=False), dict(t='<b>x</b> "y"', ok=True)]
+    v = fut(alarmeValise='2027-02-09T19:00', avant=dict(a1=True, c4=True, d3=True, pz=True), avantPerso=[dict(id='pz', j=7, t='Garder le chat', perso=True)]); v['valise'] = va
+    anc = voyage('v0', 'Ancien', 'fait', '2025-02-10', '2025-02-17', [ZGZ, PAR], valise=[dict(t='Écharpe', ok=True), dict(t='Gants', ok=False)])
+    sans = voyage('v2', 'Sans valise', 'prevu', '2027-05-10', '2027-05-17', [ZGZ, FDF], avant=dict(d4=True))
+    base_v = ['Passeport ou carte d’identité', 'Médicaments habituels', 'Trousse de toilette', 'Maillot', 'Téléphone et chargeur', 'Adaptateur de prise', 'Batterie externe']
+    c, pg = ctx(b); seme(pg, [v, anc, sans])  # première ouverture sur listes d'origine, puis on remet l'état 0.8.0
+    base_a = pg.evaluate("Od.Avant.defaut().filter(x=>/^[a-d][1-6]$/.test(x.id)).map(x=>({...x}))")
+    pg.evaluate("""async([vs,bv])=>{await Od.supprimer('preparatifs-base');await Od.ecrire('valise-modele',bv);await Od.ecrire('voyages',vs)}""", [[v, anc, sans], base_v]); pg.reload(); pret(pg)
+    T = lambda i: {x['t']: x for x in pg.evaluate("i=>{const v=Od.ui.voyages().find(x=>x.id===i);return Od.Avant._tests.taches(v).map(x=>({...x,ok:!!(v.avant||{})[x.id]}))}", i)}
+    t = T('v1')
+    ok(all(x in t for x in ['Passeport ou carte d’identité', 'Maillot', 'Chargeur vélo', 'Garder le chat', '<b>x</b> "y"', 'Ordonnances, médicaments habituels, trousse à pharmacie']) and 'Médicaments habituels' not in t and 'Boucler la valise' not in t, 'tous les éléments présents, médicaments réunis')
+    ok(t['Passeport ou carte d’identité']['ok'] and not t['Chargeur vélo']['ok'] and not t['Maillot']['ok'] and t['Garder le chat']['ok'] and t['Ordonnances, médicaments habituels, trousse à pharmacie']['ok'] and t['<b>x</b> "y"']['ok'], 'coches gardées')
+    ok(t['Chargeur vélo']['j'] == 1 and t['Chargeur vélo']['type'] == 'valise', 'valise → « La veille »')
+    ouvrir(pg); pg.click('[data-avant][data-vue=valise]'); pg.wait_for_timeout(300); pg.click('.av-retires summary')
+    ok(pg.locator('[data-av-remettre]').count() == 4 and 'Trousse de toilette' in pg.inner_text('.av-retires'), 'éléments de base absents de la valise : dans « Retirés »')
+    pg.click('[data-av-remettre="v-trousse-de-toilette"]'); pg.wait_for_timeout(200); ok('Trousse de toilette' in T('v1'), 'remis d’un appui')
+    a = T('v0'); ok('Écharpe' in a and 'Gants' not in a and pg.evaluate("Od.ui.voyages().find(x=>x.id==='v0').valise.length") == 2, 'voyage passé : ce qui était coché, données d’origine gardées')
+    t = T('v2'); ok(t['Batterie externe']['ok'] and not t['Trousse de toilette']['ok'], 'voyage sans valise : liste proposée, ancienne coche reprise')
+    n1 = pg.evaluate("JSON.stringify(Od.ui.voyages())"); pg.reload(); pret(pg); ok(pg.evaluate("JSON.stringify(Od.ui.voyages())") == n1, 'deuxième démarrage : rien ne change')
+    ok(len(alarmes(pg)) == 3, 'alarme toujours programmée'); ok(not pg.err, f'aucune erreur {pg.err}')
+@T
+def t21_liste_unique(b):
+    c, pg = ctx(b); seme(pg, [fut(), dict(fut(), id='v2', titre='Autre')]); ouvrir(pg)
+    L = lambda i='v1': pg.evaluate("i=>Od.Avant._tests.taches(Od.ui.voyages().find(x=>x.id===i)).map(x=>x.t)", i)
+    pg.click('[data-avant][data-vue=tout]'); pg.wait_for_timeout(300); n = len(L())
+    # retrait : double appui, puis « Annuler »
+    e = pg.locator('[data-av-edit=b1]'); e.click(); q = pg.locator('#ae-suppr'); q.scroll_into_view_if_needed(); z = q.bounding_box(); X, Y = z['x'] + 60, z['y'] + 20
+    pg.touchscreen.tap(X, Y); pg.wait_for_timeout(120); pg.touchscreen.tap(X, Y); pg.wait_for_timeout(300)
+    ok(len(L()) == n - 1, 'double appui sur Retirer : un seul élément retiré')
+    if pg.locator('#ae-non').count(): pg.click('#ae-non'); pg.wait_for_timeout(200); 
+    if pg.locator('#toast.vu button').count(): pg.click('#toast button')
+    else: pg.evaluate("document.querySelector('.av-retires').open=true"); pg.click('[data-av-remettre=b1]')
+    pg.wait_for_timeout(300); ok(len(L()) == n, 'élément revenu')
+    # le matin du départ (0) bien enregistré ; doublon refusé ; retiré → remis
+    pg.click('#av-ajout'); pg.fill('#ae-t', 'Brosse à dents'); pg.click('#ae-type [data-type=valise]'); pg.click('#ae-j [data-j="0"]'); pg.click('#ae-ok'); pg.wait_for_timeout(300)
+    ok(pg.evaluate("Od.ui.voyages()[0].avantPerso.some(x=>x.t==='Brosse à dents'&&x.j===0&&x.type==='valise')") and 'le 10 févr.' in pg.inner_text('#f-corps').lower(), 'ajout « Le matin du départ », daté du jour')
+    pg.click('#av-ajout'); pg.fill('#ae-t', 'brosse a dents'); pg.click('#ae-type [data-type=valise]'); pg.click('#ae-ok'); ok('Déjà dans la liste' in pg.inner_text('#ae-err'), 'doublon signalé'); pg.click('#ae-ok'); retour(pg); boite(pg, True)
+    ok(pg.locator('#av-ajout').count() == 1, 'retour Android : revient à la liste')
+    # modifier pour ce voyage seulement, puis garder
+    pg.check('[data-av-coche=b3]'); pg.click('[data-av-edit=b3]'); pg.fill('#ae-t', 'Appeler la banque'); pg.uncheck('#ae-garder'); pg.click('#ae-ok'); pg.wait_for_timeout(300)
+    ok('Appeler la banque' in L() and 'Appeler la banque' not in L('v2') and not any('Prévenir la banque' in x for x in L()) and pg.locator('.av-ligne', has_text='Appeler la banque').locator('input').is_checked(), 'modifié pour ce voyage seulement, coche gardée')
+    pg.locator('.av-ligne', has_text='Appeler la banque').locator('[data-av-edit]').click(); pg.check('#ae-garder'); pg.click('#ae-ok'); pg.wait_for_timeout(300)
+    ok(L().count('Appeler la banque') == 1 and L('v2').count('Appeler la banque') == 1 and not any('Prévenir la banque' in x for x in L('v2')), 'puis gardé pour tous, sans doublon')
+    # retiré de la base : reste là où c'est coché
+    pg.evaluate("Od.Avant.majModele(Od.Avant.modele().filter(x=>x.id!=='b3'))"); pg.wait_for_timeout(200); ok('Appeler la banque' in L() and 'Appeler la banque' not in L('v2'), 'retiré de la base : reste dans le voyage où il est coché')
+    # rien ne bouge en cochant, tout décocher annulable
+    ouvrir(pg); pg.click('[data-avant][data-vue=valise]'); pg.wait_for_timeout(300); k = pg.locator('[data-av-coche]').nth(0); y = k.bounding_box()['y']; k.check(); ok(k.bounding_box()['y'] == y, 'cocher ne déplace pas la ligne')
+    pg.click('[data-av-vue=tout]'); pg.click('[data-av-vue=valise]'); m = pg.inner_text('[data-n=valise]'); pg.click('#av-raz'); pg.wait_for_timeout(200); ok(pg.inner_text('[data-n=valise]').startswith('0/'), 'tout décocher'); pg.click('#toast button'); pg.wait_for_timeout(200); ok(pg.inner_text('[data-n=valise]') == m, 'annulé')
+    # modification du voyage : tout suit
+    a = L(); ouvrir(pg); pg.click('#d-modif'); pg.wait_for_timeout(300); pg.fill('#ed-titre', 'Neuf'); pg.click('#ed-ok'); pg.wait_for_timeout(800); ok(L() == a, 'Modifier le voyage : liste intacte'); ok(not pg.err, f'aucune erreur {pg.err}')
 
 if __name__ == '__main__':
     with sync_playwright() as p:

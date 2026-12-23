@@ -1,8 +1,8 @@
 /* Odyssée — service worker : tout est disponible hors ligne */
-const CACHE_VERSION = 'odyssee-v0.8.0-1';
+const CACHE_VERSION = 'odyssee-v0.9.0-1';
 const FICHIERS = [
   './', './index.html', './manifest.json', './css/app.css', './capacitor.js',
-  './js/donnees.js', './js/carte.js', './js/app.js', './js/notes.js', './js/liens.js', './js/maj.js', './js/crypto.js', './js/visionneuse.js', './js/ancien-coffre.js', './js/pays.js', './js/preparation.js', './js/avant.js', './js/valise.js', './js/alarme.js', './js/reglages.js', './js/stats.js',
+  './js/donnees.js', './js/carte.js', './js/app.js', './js/notes.js', './js/liens.js', './js/maj.js', './js/crypto.js', './js/visionneuse.js', './js/ancien-coffre.js', './js/pays.js', './js/preparation.js', './js/avant.js', './js/alarme.js', './js/reglages.js', './js/stats.js',
   './lib/d3-array.min.js', './lib/d3-geo.min.js', './lib/topojson-client.min.js', './lib/pdf.min.js', './lib/pdf.worker.min.js',
   './data/pays-110m.json', './data/pays-50m.json', './data/noms-pays.json', './data/pays-infos.json', './data/villes.txt',
   './fonts/jost-latin-400-normal.woff2', './fonts/jost-latin-500-normal.woff2', './fonts/jost-latin-600-normal.woff2', './fonts/fraunces-latin-400-normal.woff2',

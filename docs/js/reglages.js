@@ -78,7 +78,7 @@
   function exporter() {
     ui.ouvrir({
       titre: 'Exporter une sauvegarde', retour: R.ouvrir,
-      corps: `<p class="ligne-info">Tout est enregistré dans un seul fichier chiffré : voyages, billets, notes, liens et valises. Range-le en lieu sûr : Google Drive, e-mail à toi-même…</p>
+      corps: `<p class="ligne-info">Tout est enregistré dans un seul fichier chiffré : voyages, billets, préparatifs, notes et liens. Range-le en lieu sûr : Google Drive, e-mail à toi-même…</p>
         <label class="champ"><span>Mot de passe de la sauvegarde</span><input type="password" class="saisie" id="sv-1" autocomplete="new-password"></label>
         <label class="champ"><span>Confirmation</span><input type="password" class="saisie" id="sv-2" autocomplete="new-password"></label>
         <p class="ligne-info">Il sera demandé pour restaurer : note-le, personne ne peut le retrouver.</p><div class="erreur" id="sv-err" role="alert"></div>`,
@@ -134,25 +134,7 @@
     };
   };
 
-  /* ---------- Modèle de valise ---------- */
-  function modeleValise() {
-    const l = Od.Valise.modele();
-    const rendre = () => {
-      $('#f-corps').innerHTML = `<p class="ligne-info">Cette liste est copiée dans chaque voyage prévu quand tu touches « Préparer la valise ».</p>
-        ${l.map((t, i) => `<div class="va-ligne"><span style="flex:1">${esc(t)}</span><button class="mini" data-mv="${i}" aria-label="Retirer">${ico('x')}</button></div>`).join('')}
-        <form class="va-ajout" id="mv-form"><input type="text" class="saisie" placeholder="Ajouter un élément" maxlength="80"><button class="mini" type="submit" aria-label="Ajouter">${ico('plus')}</button></form>
-        <button class="lien-ajout" id="mv-defaut">Revenir à la liste d’origine</button>`;
-      $('#f-corps').querySelectorAll('[data-mv]').forEach(b => { b.onclick = () => { l.splice(+b.dataset.mv, 1); rendre(); }; });
-      $('#mv-form').onsubmit = e => { e.preventDefault(); const t = e.target.querySelector('input').value.trim(); if (t) { l.push(t); rendre(); $('#mv-form input').focus(); } };
-      $('#mv-defaut').onclick = () => { l.splice(0, l.length, ...Od.Valise.defaut()); rendre(); };
-    };
-    ui.ouvrir({ titre: 'Valise de base', corps: '', pleine: true, garde: true, retour: R.ouvrir, pied: `<button class="bouton ligne" id="mv-non">Annuler</button><button class="bouton plein" id="mv-ok">Enregistrer</button>` });
-    rendre();
-    $('#mv-non').onclick = R.ouvrir;
-    $('#mv-ok').onclick = async () => { await Od.Valise.majModele(l); ui.toast('Valise de base enregistrée'); R.ouvrir(); };
-  }
-
-  /* ---------- Préparatifs de base ---------- */
+  /* ---------- Liste de base : préparatifs et valise ---------- */
   function modeleAvant(l = Od.Avant.modele(), touche = false) {
     const A = Od.Avant, nomSi = si => (A.conditions.find(c => c[0] === (si || '')) || [, ''])[1];
     const enfant = (titre, x, i) => A.editer({
@@ -160,18 +142,18 @@
       retour: r => { if (i < 0) l.push({ ...r, id: 'm' + Od.id() }); else if (r) l[i] = r; else l.splice(i, 1); modeleAvant(l, true); }
     });
     ui.ouvrir({
-      titre: 'Préparatifs de base', pleine: true, garde: touche, dejaModifie: touche, retour: R.ouvrir,
-      corps: `<p class="ligne-info">Cette liste est proposée dans chaque voyage prévu, selon la destination. Touche un préparatif pour le modifier ou le retirer.</p>
-        ${A.groupes.map(([j, titre]) => { const g = l.map((x, i) => [x, i]).filter(([x]) => +x.j === j); return g.length ? `<div class="section-titre">${titre}</div>${g.map(([x, i]) => `<button class="va-ligne av-base" data-mi="${i}" style="width:100%;text-align:left"><span style="flex:1">${esc(x.t)}${x.si ? `<br><small class="ligne-info">${esc(nomSi(x.si))}</small>` : ''}</span>${ico('crayon')}</button>`).join('')}` : ''; }).join('')}
-        <button class="bouton ligne" id="ma-ajout" style="width:100%;margin-top:14px">${ico('plus')}Ajouter un préparatif</button>
+      titre: 'Liste de base', pleine: true, garde: touche, dejaModifie: touche, retour: R.ouvrir,
+      corps: `<p class="ligne-info">Cette liste est proposée dans chaque voyage à venir, selon la destination. Touche une ligne pour la modifier ou la retirer.</p>
+        ${A.groupes.map(([j, titre]) => { const g = l.map((x, i) => [x, i]).filter(([x]) => +x.j === j); return g.length ? `<div class="section-titre">${titre}</div>${g.map(([x, i]) => `<button class="va-ligne av-base" data-mi="${i}" style="width:100%;text-align:left"><span style="flex:1">${esc(x.t)}${x.si ? `<br><small class="ligne-info">${esc(nomSi(x.si))}</small>` : ''}</span>${x.type === 'valise' ? ico('valise') : ''}${ico('crayon')}</button>`).join('')}` : ''; }).join('')}
+        <button class="bouton ligne" id="ma-ajout" style="width:100%;margin-top:14px">${ico('plus')}Ajouter</button>
         <button class="lien-ajout" id="ma-defaut">Revenir à la liste d’origine</button>`,
       pied: `<button class="bouton ligne" id="ma-non">Annuler</button><button class="bouton plein" id="ma-ok">Enregistrer</button>`
     });
-    $('#f-corps').querySelectorAll('[data-mi]').forEach(b => { b.onclick = () => enfant('Modifier le préparatif', l[+b.dataset.mi], +b.dataset.mi); });
-    $('#ma-ajout').onclick = () => enfant('Nouveau préparatif', { j: 7 }, -1);
-    $('#ma-defaut').onclick = () => modeleAvant(A.defaut(), true);
+    $('#f-corps').querySelectorAll('[data-mi]').forEach(b => { b.onclick = () => enfant('Modifier', l[+b.dataset.mi], +b.dataset.mi); });
+    $('#ma-ajout').onclick = () => enfant('Ajouter à la liste de base', { j: 7 }, -1);
+    $('#ma-defaut').onclick = async () => { if (await ui.confirmer('Remplacer ta liste par celle d’origine ? Tes ajouts à la liste de base disparaîtront des voyages où ils ne sont pas cochés.', 'Remplacer', 'Garder ma liste', true)) modeleAvant(A.defaut(), true); };
     $('#ma-non').onclick = R.ouvrir;
-    $('#ma-ok').onclick = async () => { await A.majModele(l); ui.toast('Préparatifs de base enregistrés'); R.ouvrir(); };
+    $('#ma-ok').onclick = async () => { await A.majModele(l); ui.toast('Liste de base enregistrée'); R.ouvrir(); };
   }
 
   /* ---------- Feuille principale ---------- */
@@ -183,14 +165,13 @@
         <p class="ligne-info">${der ? `Dernière sauvegarde : ${new Date(der).toLocaleDateString('fr-FR')}.` : 'Aucune sauvegarde pour l’instant.'} La désinstallation de l’appli efface toutes les données : garde une sauvegarde récente.</p>
         <div class="col-boutons"><button class="bouton plein" id="rg-exp">${ico('document')}Exporter une sauvegarde chiffrée</button><button class="bouton ligne" id="rg-imp">Restaurer une sauvegarde</button>${sec ? `<button class="bouton ligne" id="rg-secours">Revenir avant la restauration du ${new Date(sec).toLocaleDateString('fr-FR')}</button>` : ''}</div>
         ${Od.natif() && !Od.pluginDispo('Filesystem') ? `<div class="bandeau"><span>L’envoi de fichier demandent la version complète de l’APK. Avant de l’installer, exporte une sauvegarde.</span></div>` : ''}
-        <div class="section-titre">Listes de base</div>
-        <button class="bouton ligne" id="rg-valise" style="width:100%">${ico('valise')}Modifier la valise de base</button>
-        <button class="bouton ligne" id="rg-avant" style="width:100%;margin-top:8px">${ico('calendrier')}Modifier les préparatifs de base</button>
+        <div class="section-titre">Liste de base</div>
+        <button class="bouton ligne" id="rg-avant" style="width:100%">${ico('valise')}Préparatifs et valise de base</button>
         ${ancien ? `<div class="section-titre">Ancien coffre</div><p class="ligne-info">Des documents de l’ancien coffre-fort sont encore sur ce téléphone.</p><button class="bouton ligne" id="rg-ancien" style="width:100%">Récupérer ou effacer</button>` : ''}
         <div class="section-titre">Application</div><button class="bouton ligne" id="rg-maj" style="width:100%">Rechercher une mise à jour</button>
         <div class="pied">Odyssée v${Od.VERSION}<br>Cartes : Natural Earth · Villes : GeoNames (CC BY 4.0)<br>Polices Jost et Fraunces (OFL) · Icônes Lucide (ISC) · Lecture des PDF : PDF.js (Apache 2.0)</div>`
     });
-    $('#rg-exp').onclick = exporter; $('#rg-imp').onclick = restaurer; $('#rg-valise').onclick = modeleValise; $('#rg-avant').onclick = () => modeleAvant();
+    $('#rg-exp').onclick = exporter; $('#rg-imp').onclick = restaurer; $('#rg-avant').onclick = () => modeleAvant();
     $('#rg-maj').onclick = e => Od.Maj && Od.Maj.verifier(e.currentTarget);
     if ($('#rg-ancien')) $('#rg-ancien').onclick = Od.AncienCoffre.ouvrir;
     if ($('#rg-secours')) $('#rg-secours').onclick = async () => {

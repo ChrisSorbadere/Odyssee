@@ -19,7 +19,7 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - name: Version publiée avant celle-ci
         run: |
-          T=$(gh release list --limit 60 --json tagName -q '.[].tagName' | grep '^v0\.7\.2-b' | head -1)
+          T=$(gh release list --limit 60 --json tagName -q '.[].tagName' | grep "^v$([ "$ESSAI" = maj ] && echo 0.8.0 || echo 0.7.2)-b" | head -1)
           gh release download "$T" -p '*.apk' -O /tmp/ancien.apk
       - name: Compiler l'ancienne et la nouvelle version
         if: env.ESSAI == 'complet'

@@ -2,7 +2,7 @@
    Notification Android (plugin LocalNotifications, APK 0.7.0 ou plus), relancée 30 min puis 2 h plus tard
    tant que la valise n'est pas cochée et que la liste n'a pas été ouverte.
    Après l'heure, bandeau sur la carte jusqu'à ce que tout soit coché ou que le départ soit passé.
-   Toucher la notification ou le bandeau ouvre la valise sur « ce qui manque encore ». */
+   Toucher la notification ou le bandeau ouvre la liste sur la vue « Valise ». */
 'use strict';
 (() => {
   const { esc, ico } = Od;
@@ -15,7 +15,7 @@
   const notifDispo = () => Od.pluginDispo('LocalNotifications');
   const LN = () => Od.plugin('LocalNotifications');
   const trouver = id => ui.voyages().find(v => v.id === id);
-  const manquants = v => (v.valise || []).filter(x => !x.ok).map(x => x.t);
+  const manquants = v => Od.Avant.valise(v).manquants;
   const quand = v => (v.alarmeValise ? new Date(v.alarmeValise) : null);
   const aVenir = v => { const d = quand(v); return !!d && d.getTime() > Date.now(); };
   const vue = v => !!v.alarmeValise && v.alarmeVue === v.alarmeValise; // liste ouverte après l'alarme : plus de relance
@@ -123,23 +123,21 @@
     recadrer();
   };
 
-  /* ---------- Ouverture de la valise sur « ce qui manque » ---------- */
+  /* ---------- Ouverture de la liste, vue « Valise » ---------- */
   A.ouvrir = async id => {
     for (let i = 0; i < 50 && !trouver(id); i++) await new Promise(o => setTimeout(o, 100)); // attendre le chargement des voyages
     const v = trouver(id); if (!v) return false;
     if (ui.ongletActif() !== 'voyages') ui.aller('voyages');
-    if (Od.Valise) Od.Valise.filtre = id;
-    ui.detailVoyage(id);
-    setTimeout(() => { const t = $('#f-corps [data-va-titre]'); if (t) t.scrollIntoView({ block: 'start' }); }, 120);
+    await Od.Avant.pret;
+    Od.Avant.ouvrir(id, 'valise');
     return true;
   };
 
-  /* ---------- Section dans la fiche du voyage (sous le titre « Valise ») ---------- */
+  /* ---------- Section dans la fiche du voyage (sous « Préparatifs et valise ») ---------- */
   let edition = null; // id du voyage dont le formulaire est ouvert
   A.fermeture = () => { edition = null; };
   A.section = v => {
     if (v.statut !== 'prevu') return '';
-    A.marquerVue(v);
     if (edition === v.id) {
       const d = quand(v) && aVenir(v) ? quand(v) : valeurParDefaut(v);
       return `<form class="al-form" data-al-form="${v.id}">
@@ -228,6 +226,7 @@
   /* ---------- Démarrage ---------- */
   async function demarrer() {
     for (let i = 0; i < 50 && !ui.voyages().length; i++) await new Promise(o => setTimeout(o, 100));
+    await Od.Avant.pret;
     A.bandeau();
     await A.toutPlanifier();
   }

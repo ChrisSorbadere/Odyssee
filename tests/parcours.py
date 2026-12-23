@@ -220,15 +220,16 @@ with sync_playwright() as p:
     # --- Étape 3 : valise ---
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
     pg.click('#liste-voyages >> text=Athènes'); pg.wait_for_timeout(400)
-    pg.click('[data-va=creer]'); pg.wait_for_timeout(300)
-    n = pg.locator('.valise input[type=checkbox]').count()
-    ok(n == 14, f'valise préparée : {n} éléments')
-    pg.locator('.valise input[type=checkbox]').nth(0).check(); pg.locator('.valise input[type=checkbox]').nth(1).check()
-    pg.fill('.va-ajout input', 'Guide de voyage'); pg.press('.va-ajout input', 'Enter'); pg.wait_for_timeout(300)
-    ok('2/15' in pg.inner_text('#f-corps'), 'valise : 2/15 après cases cochées et ajout')
-    ok(pg.locator('[data-va=base]').count() == 1, 'valise : « + base » proposé seulement pour l’élément ajouté')
-    pg.click('[data-va=base]'); pg.wait_for_timeout(400)
-    ok(pg.locator('[data-va=base]').count() == 0 and pg.evaluate("Od.Valise.modele().includes('Guide de voyage')"), 'valise : « Guide de voyage » ajouté à la liste de base')
+    ok('0/26' in pg.inner_text('#f-corps') and '0/14' in pg.inner_text('#f-corps'), 'une seule liste : 26 éléments pour la Grèce, dont 14 de valise')
+    pg.click('[data-avant][data-vue=valise]'); pg.wait_for_timeout(300)
+    ok(pg.locator('[data-av-coche]').count() == 14, 'vue Valise : 14 éléments')
+    pg.check('[data-av-coche="v-passeport-ou-carte-d-identite"]'); pg.check('[data-av-coche="v-batterie-externe"]')
+    pg.click('#av-ajout'); pg.wait_for_timeout(200)
+    ok(pg.locator('#ae-type .on').get_attribute('data-type') == 'valise' and pg.locator('#ae-j .on').inner_text() == 'La veille', 'ajout depuis la valise : « Valise » et « La veille » déjà choisis')
+    pg.screenshot(path=f'{OUT}/24-ajout.png')
+    pg.fill('#ae-t', 'Guide de voyage'); pg.check('#ae-garder'); pg.click('#ae-ok'); pg.wait_for_timeout(400)
+    ok('2/15' in pg.inner_text('.av-vues') and 'Déjà dans la valise' in pg.inner_text('#f-corps').replace('DÉJÀ', 'Déjà'), 'valise : 2/15, cochés regroupés en bas')
+    ok(pg.evaluate("Od.Avant.modele().some(x => x.t === 'Guide de voyage' && x.type === 'valise')"), 'case « Garder » : dans la liste de base')
     pg.screenshot(path=f'{OUT}/25-valise.png')
     fermer(); pg.click('[data-onglet=carte]'); pg.wait_for_timeout(400)
     ok('2/15' in pg.inner_text('#info-carte'), 'carte : prochain départ avec valise 2/15')
@@ -252,7 +253,7 @@ with sync_playwright() as p:
       const ln = { checkPermissions: async () => ({ display: 'granted' }), requestPermissions: async () => ({ display: 'granted' }), createChannel: async c => appels.push(['canal', c.id, c.sound]),
         cancel: async x => appels.push(['cancel', x.notifications.map(n => n.id)]), schedule: async x => appels.push(['schedule', x.notifications]), getPending: async () => ({ notifications: [] }), addListener: () => {} };
       Od.pluginDispo = n => n === 'LocalNotifications'; Od.plugin = n => (n === 'LocalNotifications' ? ln : o.plugin(n));
-      const v = { id: 'tst1', titre: 'Test', statut: 'prevu', alarmeValise: '2099-01-01T10:00', valise: [{ t: 'Chargeur', ok: false }, { t: 'Passeport', ok: true }] };
+      const v = { id: 'tst1', titre: 'Test', statut: 'prevu', alarmeValise: '2099-01-01T10:00', prep: 1, etapes: [], trajets: [], avant: { p2: true }, retires: Od.Avant.modele().map(x => x.id), avantPerso: [{ id: 'p1', j: 1, t: 'Chargeur', type: 'valise' }, { id: 'p2', j: 1, t: 'Passeport', type: 'valise' }] };
       const e1 = await Od.Alarme.planifier(v, { immediat: true });
       const s = (appels.find(a => a[0] === 'schedule') || [, []])[1];
       const t0 = new Date('2099-01-01T10:00').getTime();
@@ -265,7 +266,7 @@ with sync_playwright() as p:
       // liste vue après l'heure → plus rien
       Od.Alarme.marquerVue(v2); appels.length = 0; await Od.Alarme.planifier(v2, { immediat: true });
       r.apresVue = appels.map(a => a[0]);
-      v.valise[0].ok = true; appels.length = 0;
+      v.avant.p1 = true; appels.length = 0;
       r.e2 = await Od.Alarme.planifier(v, { immediat: true }); r.apres = appels.map(a => a[0]); r.annules = (appels[0] || [, []])[1].length;
       Od.plugin = o.plugin; Od.pluginDispo = o.dispo; return r;
     }""")
@@ -276,10 +277,8 @@ with sync_playwright() as p:
     # ouverture sur « ce qui manque »
     fermer(); pg.wait_for_timeout(200)
     pg.evaluate(f"Od.Alarme.ouvrir('{vid}')"); pg.wait_for_timeout(600)
-    ok('Ce qui manque encore : 13' in pg.inner_text('#f-corps') and pg.locator('.valise input[type=checkbox]').count() == 13, 'alarme : valise ouverte sur les 13 manquants')
+    ok('2/15' in pg.locator('.av-vues .on').inner_text() and pg.locator('[data-av-coche]').count() == 15, 'alarme : ouvre la vue Valise, éléments cochés visibles')
     pg.screenshot(path=f'{OUT}/43-manque.png')
-    pg.click('[data-va=tout-voir]'); pg.wait_for_timeout(300)
-    ok(pg.locator('.valise input[type=checkbox]').count() == 15, 'alarme : « Tout voir » rend la liste complète')
     fermer(); pg.wait_for_timeout(200)
     # alarme passée → bandeau sur la carte, ouvre la valise ; reste tant que ce n'est pas coché
     pg.evaluate(f"() => {{ const v = Od.ui.voyages().find(v => v.id === '{vid}'); const d = new Date(Date.now() - 3600000); v.alarmeValise = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + 'T' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); Od.ui.sauverVoyages(); }}")
@@ -288,13 +287,13 @@ with sync_playwright() as p:
     ok(not pg.evaluate("document.querySelector('#feuille').classList.contains('ouvert')"), 'démarrage : rien ne s’ouvre tout seul')
     pg.screenshot(path=f'{OUT}/45-bandeau-valise.png')
     pg.click('#alerte-valise'); pg.wait_for_timeout(600)
-    ok('Ce qui manque encore' in pg.inner_text('#f-corps') and 'Alarme passée' in pg.inner_text('#f-corps'), 'bandeau : ouvre la valise sur ce qui manque')
+    ok('2/15' in pg.locator('.av-vues .on').inner_text(), 'bandeau : ouvre la vue Valise')
     ok(pg.evaluate(f"(v => v.alarmeVue === v.alarmeValise)(Od.ui.voyages().find(v => v.id === '{vid}'))"), 'liste ouverte : marquée vue (plus de relance)')
     fermer(); pg.click('[data-onglet=carte]'); pg.wait_for_timeout(300)
     ok(pg.locator('#alerte-valise').count() == 1, 'bandeau toujours là tant que la valise n’est pas cochée')
-    pg.evaluate(f"() => {{ const v = Od.ui.voyages().find(v => v.id === '{vid}'); v.valise.forEach(x => {{ x._ok = x.ok; x.ok = true; }}); Od.ui.sauverVoyages(); }}"); pg.wait_for_timeout(300)
+    pg.evaluate(f"() => {{ const v = Od.ui.voyages().find(v => v.id === '{vid}'); v._a = v.avant; v.avant = {{ ...v.avant }}; Od.Avant._tests.taches(v).forEach(x => {{ v.avant[x.id] = true; }}); Od.ui.sauverVoyages(); }}"); pg.wait_for_timeout(300)
     ok(pg.locator('#alerte-valise').count() == 0, 'tout coché : bandeau retiré')
-    pg.evaluate(f"() => {{ const v = Od.ui.voyages().find(v => v.id === '{vid}'); v.valise.forEach(x => {{ x.ok = x._ok; delete x._ok; }}); Od.ui.sauverVoyages(); }}"); pg.wait_for_timeout(300)
+    pg.evaluate(f"() => {{ const v = Od.ui.voyages().find(v => v.id === '{vid}'); v.avant = v._a; delete v._a; Od.ui.sauverVoyages(); }}"); pg.wait_for_timeout(300)
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
     pg.click('#liste-voyages >> text=Athènes'); pg.wait_for_timeout(400)
     pg.click('[data-al=suppr]'); pg.wait_for_timeout(300)
@@ -306,18 +305,19 @@ with sync_playwright() as p:
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
     pg.click('#liste-voyages >> text=Athènes'); pg.wait_for_timeout(500)
     sec = pg.inner_text('#f-corps')
-    ok('0/15' in sec and 'avant de partir' in sec.lower(), 'avant de partir : 15 préparatifs pour la Grèce en avion')
-    pg.click('[data-avant]'); pg.wait_for_timeout(400)
+    ok('2/27' in sec and 'préparatifs et valise' in sec.lower(), 'fiche : 2/27')
+    pg.click('[data-avant][data-vue=tout]'); pg.wait_for_timeout(400)
     ok('Visa' not in pg.inner_text('#f-corps') and 'européenne' in pg.inner_text('#f-corps'), 'Grèce (UE) : pas de visa, carte européenne proposée')
-    pg.check('[data-av-coche=a1]'); pg.fill('#av-form input', 'Faire garder le chat'); pg.click('#av-quand [data-j="7"]'); pg.press('#av-form input', 'Enter'); pg.wait_for_timeout(400)
-    ok('Faire garder le chat' in pg.inner_text('#f-corps'), 'préparatif perso ajouté')
+    pg.check('[data-av-coche=a1]')
+    pg.click('#av-ajout'); pg.fill('#ae-t', 'Faire garder le chat'); pg.click('#ae-j [data-j="7"]'); pg.click('#ae-ok'); pg.wait_for_timeout(400)
+    ok('Faire garder le chat' in pg.inner_text('#f-corps') and not pg.evaluate("Od.Avant.modele().some(x => x.t === 'Faire garder le chat')"), 'ajout propre au voyage')
     pg.click('[data-av-edit=d5]'); pg.wait_for_timeout(300)
     pg.fill('#ae-t', 'Maison : arroser les plantes et fermer l’eau'); pg.click('#ae-ok'); pg.wait_for_timeout(400)
-    ok('fermer l’eau' in pg.inner_text('#f-corps') and pg.evaluate("Od.Avant.modele().some(x => x.id === 'd5' && x.t.includes('fermer'))"), 'préparatif de base modifié depuis le voyage')
-    pg.click('[data-av-edit=d4]'); pg.wait_for_timeout(300); pg.click('#ae-suppr'); pg.wait_for_timeout(400)
-    ok('adaptateur' not in pg.inner_text('#f-corps') and not pg.evaluate("Od.Avant.modele().some(x => x.id === 'd4')"), 'préparatif de base retiré de la liste')
-    pg.click('[data-av-base]'); pg.wait_for_timeout(400)
-    ok(pg.locator('[data-av-base]').count() == 0 and pg.evaluate("Od.Avant.modele().some(x => x.t === 'Faire garder le chat')") and pg.inner_text('#f-corps').count('Faire garder le chat') == 1, '« + base » : ajout gardé pour tous les voyages, sans doublon')
+    ok('fermer l’eau' in pg.inner_text('#f-corps') and pg.evaluate("Od.Avant.modele().some(x => x.id === 'd5' && x.t.includes('fermer'))"), 'élément de base modifié depuis le voyage')
+    pg.click('[data-av-edit=c6]'); pg.wait_for_timeout(300); pg.click('#ae-suppr'); pg.wait_for_timeout(400)
+    ok(pg.locator('[data-av-coche=c6]').count() == 0 and pg.locator('[data-av-remettre=c6]').count() == 1 and pg.evaluate("Od.Avant.modele().some(x => x.id === 'c6')"), 'retiré du voyage seulement, présent dans « Retirés »')
+    pg.locator('[data-av-edit^=p]').click(); pg.wait_for_timeout(300); pg.check('#ae-garder'); pg.click('#ae-ok'); pg.wait_for_timeout(400)
+    ok(pg.evaluate("Od.Avant.modele().some(x => x.t === 'Faire garder le chat')") and pg.locator('.av-ligne', has_text='Faire garder le chat').count() == 1, '« Garder » sur un ajout : dans la base, sans doublon')
     pg.screenshot(path=f'{OUT}/29-avant.png')
     pg.click('[data-av-pays=GR]'); pg.wait_for_timeout(500)
     fp = pg.inner_text('#f-corps')
@@ -329,7 +329,7 @@ with sync_playwright() as p:
     pg.evaluate("Od.ui.fichePays('GB')"); pg.wait_for_timeout(400)
     ok('à gauche' in pg.inner_text('#f-corps'), 'fiche Royaume-Uni : conduite à gauche')
     fermer(); pg.click('#liste-voyages >> text=Athènes'); pg.wait_for_timeout(400)
-    ok('1/15' in pg.inner_text('#f-corps'), 'avant de partir : 1/15 après une case cochée, un ajout et un retrait')
+    ok('3/27' in pg.inner_text('#f-corps'), 'fiche : 3/27 après une case cochée, un ajout et un retrait')
     fermer(); pg.wait_for_timeout(300)
 
     # --- Statut déduit des dates ---
@@ -341,7 +341,7 @@ with sync_playwright() as p:
     pg.click('[data-ed=statut][data-v=fait]'); pg.wait_for_timeout(200)
     ok(pg.locator('[data-ed=statut][data-v=prevu].on').count() == 1, 'clic sur « Réalisé » refusé pour une date à venir')
     pg.click('#ed-ok'); pg.wait_for_timeout(700)
-    ok('Prévu' in pg.inner_text('#f-corps') and 'Avant de partir' in pg.inner_text('#f-corps').replace('AVANT DE PARTIR', 'Avant de partir'), 'voyage à venir enregistré « Prévu », préparatifs accessibles')
+    ok('Prévu' in pg.inner_text('#f-corps') and 'Préparatifs et valise' in pg.inner_text('#f-corps').replace('AVANT DE PARTIR', 'Préparatifs et valise'), 'voyage à venir enregistré « Prévu », préparatifs accessibles')
     vid = pg.evaluate("Od.ui.voyages().find(v => v.titre.includes('Punta')).id")
     pg.evaluate(f"""() => new Promise(o => {{ const r = indexedDB.open('odyssee'); r.onsuccess = () => {{ const s = r.result.transaction('kv', 'readwrite').objectStore('kv'); const q = s.get('voyages'); q.onsuccess = () => {{ const l = q.result; l.find(v => v.id === '{vid}').statut = 'fait'; s.put(l, 'voyages').onsuccess = o; }}; }}; }})""")
     pg.reload(); pg.wait_for_timeout(1200)
@@ -442,7 +442,7 @@ with sync_playwright() as p:
     # --- Mise à jour ---
     pg.click('[data-onglet=voyages]'); pg.wait_for_timeout(300)
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
-    ok('dernière version (0.8.0)' in pg.inner_text('#toast'), f"web : déjà à jour → {pg.inner_text('#toast')}")
+    ok('dernière version (0.9.0)' in pg.inner_text('#toast'), f"web : déjà à jour → {pg.inner_text('#toast')}")
     pg.route('**/version.json*', lambda r: r.fulfill(status=200, content_type='application/json', body='{"version":"9.9.0","natif":7}', headers={'access-control-allow-origin': '*'}))
     pg.click('#liste-voyages [data-act=maj]'); pg.wait_for_timeout(800)
     ok('9.9.0' in pg.inner_text('#f-corps'), 'web : nouvelle version proposée')
