@@ -16,9 +16,11 @@ adb shell settings put global auto_time_zone 0; adb shell cmd alarm set-timezone
 if [ "$ESSAI" = maj ]; then
   # après publication : l'ancienne appli installée se met à jour toute seule, sans APK
   adb install /tmp/ancien.apk; adb shell am start -n $P/.MainActivity; sleep 3; toucher "Voir un exemple"; sleep 2; voir maj1
-  adb shell input keyevent HOME; sleep 2; adb shell am force-stop $P; adb shell am start -n $P/.MainActivity; sleep 45; voir maj2; toucher "Voyages"; sleep 2; voir maj3
-  adb shell uiautomator dump /sdcard/v.xml; adb pull /sdcard/v.xml $O/v.xml
-  adb logcat -d | grep -iE "LiveUpdate|chromium.*(Uncaught|Error)|AndroidRuntime" | tail -40 > $O/logcat.txt
+  # la relance qui suit aussitôt un arrêt forcé peut être ignorée : attendre, puis rouvrir et vérifier que l'appli est devant
+  adb shell am force-stop $P; sleep 8; adb logcat -c; adb shell am start -W -n $P/.MainActivity; sleep 45; adb shell dumpsys activity activities | grep -m1 topResumed > $O/tests.txt; voir maj2
+  toucher "Voyages"; sleep 2; toucher "Athènes"; sleep 3; voir maj3; for i in 1 2; do adb shell input swipe 500 1700 500 900 300; sleep 1; done; toucher "Valise"; sleep 3; voir maj4
+  adb shell am force-stop $P; sleep 8; adb shell am start -W -n $P/.MainActivity; sleep 12; voir maj5; adb shell dumpsys activity activities | grep -m1 topResumed >> $O/tests.txt
+  adb logcat -d | grep -iE "LiveUpdate|chromium.*(Uncaught|Error)|FATAL|Process: $P|am_crash" | tail -40 > $O/logcat.txt
   exit 0
 fi
 # 1. APK publié signé, puis le nouvel APK signé par-dessus
