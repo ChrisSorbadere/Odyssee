@@ -1,0 +1,4 @@
+12-23 20:41:38.983  7680  7718 E chromium: [ERROR:simple_backend_impl.cc(749)] Simple Cache Backend: cache directory inaccessible right after creation; path: /data/user/0/io.github.chrissorbadere.odyssee/cache/WebView/Default/HTTP Cache/Code Cache/js
+12-23 20:41:38.985  7680  7708 E chromium: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/io.github.chrissorbadere.odyssee/cache/WebView/Default/HTTP Cache/Code Cache/wasm: No such file or directory (2)
+12-23 20:41:38.985  7680  7708 E chromium: [ERROR:simple_index_file.cc(614)] Could not reconstruct index from disk
+12-23 20:41:38.985  7680  7733 E chromium: [ERROR:disk_cache.cc(205)] Unable to create cache

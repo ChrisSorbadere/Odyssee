@@ -1,0 +1,3 @@
+avant : voyages présents
+    topResumedActivity=ActivityRecord{b27af79 u0 io.github.chrissorbadere.odyssee/.MainActivity} t10}
+    topResumedActivity=ActivityRecord{bfd796f u0 io.github.chrissorbadere.odyssee/.MainActivity} t11}
