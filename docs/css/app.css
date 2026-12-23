@@ -297,6 +297,7 @@ button.dep{width:100%;text-align:left;justify-content:space-between}
 .av-type svg.i{width:18px;height:18px}
 .av-boutons{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 10px}
 #ae-t{min-height:0;height:76px}
+.feuille.pleine .f-corps:has(.av-vues){padding-bottom:calc(var(--bas) + var(--esp-6))}
 .av-vues{position:sticky;top:calc(-1 * var(--esp-2));z-index:2;background:var(--c-surface);padding:8px 0}
 .av-retires{margin-top:var(--esp-6);color:var(--c-texte-2)}
 .av-retires summary{min-height:44px;display:flex;align-items:center;cursor:pointer}

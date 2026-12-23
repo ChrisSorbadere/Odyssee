@@ -12,6 +12,10 @@ Vue **Atlas** en alternative pour la carte : planche claire, rose des vents, éc
 ## Fiche de voyage
 - Plein écran, raccourcis collés en haut. Ordre : billets d'abord avant et pendant le voyage ; itinéraire et notes d'abord ensuite.
 
+## Préparatifs et valise
+- Une liste par échéance, icône valise dorée sur ce qui s'emporte ; onglets « Tout » / « Valise » collés en haut. Crayon pour modifier ou retirer, pas de croix.
+- Vue Valise : les éléments cochés descendent en bas à l'ouverture, jamais sous le doigt. « Retirés de ce voyage » replié en bas.
+
 ## Palette (variables dans `docs/css/app.css`)
 - Fond `#070b1f`, surface `#16204a`, surface 2 `#223066`, barre `#0c1330`, texte `#f6f7ff`, texte secondaire `#c3cbec`
 - Accent or `#f7cb75`, vert d'eau `#7fd6c2`, erreur `#ff9b8f`

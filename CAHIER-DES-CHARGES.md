@@ -51,8 +51,8 @@ Navigation par barre en bas : Carte · Voyages (liste + statistiques) · Notes �
   - Ajout, modification, réorganisation de mes propres liens.
 - **Statistiques**
   - Nombre de pays et de villes, % des pays du monde, km parcourus (total et par transport), frise par année.
-- **Checklist de valise**
-  - Modèle de base modifiable, copié dans chaque voyage prévu, cases à cocher.
+- **Préparatifs et valise** (une seule liste depuis la 0.9.0)
+  - Liste de base modifiable, proposée dans chaque voyage prévu ; chaque élément : « à faire » ou « valise », et un moment (2 mois, 1 mois, 1 semaine, la veille, le matin du départ).
 - **Réglages**
   - Export / import de la sauvegarde chiffrée, mot de passe maître, délai de verrouillage, délai des alertes.
 

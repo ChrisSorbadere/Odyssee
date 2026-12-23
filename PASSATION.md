@@ -1,6 +1,6 @@
 # Odyssée — document de passation
 
-Mis à jour le 22 décembre 2026, version en ligne : **0.8.0** (natif 10 ; l'alarme de valise demande l'APK 0.7.0, le recalage au changement de fuseau l'APK 0.8.0).
+Mis à jour le 23 décembre 2026, version en ligne : **0.9.0** (natif 10 ; l'alarme de valise demande l'APK 0.7.0, le recalage au changement de fuseau l'APK 0.8.0).
 À lire en premier dans toute nouvelle conversation, avec `PIEGES.md` (section « À retenir »).
 
 ## 1. Pour démarrer une nouvelle conversation
@@ -18,14 +18,14 @@ Ensuite, côté Claude :
 
 Carnet de voyage personnel de Chris, hors ligne, en français.
 - **Carte** : globe « Nuit étoilée » (orthographique) et vue « Atlas » (NaturalEarth1), zoom, pays et villes visités, arcs par trajet, escales (visitée en turquoise, non visitée en anneau gris).
-- **Voyages** : liste filtrable, fiche détaillée (itinéraire, Avant de partir, Réservations, Budget, Valise, Notes), saisie simplifiée.
+- **Voyages** : liste filtrable, fiche détaillée (itinéraire, Réservations, Préparatifs et valise, Budget, Notes), saisie simplifiée.
 - **Alarme de valise** (v0.7.0, e-mail retiré en 0.7.2 à la demande de Chris) : une par voyage (jour + heure). Notification Android (plugin LocalNotifications, canal `valise`, son `res/raw/valise.wav`, icône `ic_stat_odyssee`) + relances 30 min et 2 h après tant que la liste n'a pas été ouverte (`alarmeVue`) et que tout n'est pas coché. Toucher la notification ouvre la valise sur « ce qui manque ». Après l'heure : bandeau sur la carte (`#alerte-valise`) jusqu'à ce que tout soit coché ou le départ passé.
 - **Stats** : pays, villes, continents, années, transports, records, pays à venir.
 - **Notes**, **Liens** (30 liens conseillés). Le coffre a été retiré en 0.8.0.
 - **Billets** : photos et PDF (20 Mo au plus), plein écran avec zoom (`visionneuse.js`, pdf.js 4).
 - **Mode voyage** : prochaine réservation sur la carte, billet et adresse en 1 geste (`Od.prochaineResa`, `carteResa`).
 - **Lieu à la main** : proposé quand une ville est introuvable, on touche la carte (`placer`, clé `lieux`).
-- **Réglages** : sauvegarde chiffrée (export/import, fichier ou texte), valise de base, préparatifs de base, copie de secours avant restauration (`Od.secours`, base `odyssee-secours`), ancien coffre s'il en reste un.
+- **Réglages** : sauvegarde chiffrée (export/import, fichier ou texte), liste de base (préparatifs et valise), copie de secours avant restauration (`Od.secours`, base `odyssee-secours`), ancien coffre s'il en reste un.
 - Bouton **« Rechercher une mise à jour »** (liste des voyages) + recherche automatique au démarrage et à chaque retour dans l'appli (au plus 1 fois/heure, `Od.Maj.auto`) : appliquée aussitôt si rien n'a été touché, sinon bandeau en bas, sur tous les onglets (v0.7.1).
 
 Adresses :
@@ -41,8 +41,7 @@ Adresses :
 | `docs/js/carte.js` | Globe et atlas (d3-geo + canvas), gestes, cadrage. |
 | `docs/js/app.js` | Navigation par onglets (`ONGLETS`), feuilles (`ui.ouvrir/fermer`), liste et fiche de voyage, éditeur simplifié, fiches pays et ville, toasts. Exporte `Od.ui`. |
 | `docs/js/stats.js` | Onglet Statistiques (`Od.Stats.calculer/afficher`). |
-| `docs/js/avant.js` | « Avant de partir » : liste de base modifiable (`avant-modele`) + ajouts propres au voyage (`v.avantPerso`), cases (`v.avant`). |
-| `docs/js/valise.js` | Valise par voyage, copiée du modèle de base, bouton « + base », vue « ce qui manque » (`Od.Valise.filtre`). |
+| `docs/js/avant.js` | Préparatifs et valise, une seule liste : base `preparatifs-base` + `v.avantPerso`, coches `v.avant`, `v.retires`, `v.remplaces`, `v.prep` (voyage converti). |
 | `docs/js/alarme.js` | Alarme de valise : notification + 2 relances, bandeau sur la carte, lien `odyssee://valise/<id>` (intent-filter gardé dans l'APK, inutilisé depuis le retrait de l'e-mail). |
 | `docs/js/preparation.js` | Réservations (photos `photo:<id>`), budget, dépenses, taux BCE (Frankfurter) + taux perso. |
 | `docs/js/pays.js` | Fiche pratique par pays (capitale, monnaie, langues, indicatif, décalage, conduite, urgences) + liens France Diplomatie. |
@@ -60,7 +59,7 @@ Adresses :
 | `android/` | Projet Capacitor versionné (appId `io.github.chrissorbadere.odyssee`). |
 | `.github/workflows/` | `web.yml` (paquet de mise à jour web), `apk.yml` (APK signé), `preuve-apk.yml` (APK minimal pour l'Android Developer Console). |
 
-Clés IndexedDB principales : `voyages`, `notes`, `liens`, `liens-vus`, `valise-modele`, `avant-modele`, `lieux`, `derniere-modif`, `photo:<id>`, `reglages`, `taux`, `taux-perso`, `derniere-sauvegarde`. Champs voyage de l'alarme : `alarmeValise` ('AAAA-MM-JJTHH:MM', heure locale), `alarmeVue`.
+Clés IndexedDB principales : `voyages`, `notes`, `liens`, `liens-vus`, `preparatifs-base` (anciennes clés `valise-modele`, `avant-modele` gardées), `lieux`, `derniere-modif`, `photo:<id>`, `reglages`, `taux`, `taux-perso`, `derniere-sauvegarde`. Champs voyage de l'alarme : `alarmeValise` ('AAAA-MM-JJTHH:MM', heure locale), `alarmeVue`.
 
 ## 4. Publier une modification (checklist)
 
@@ -100,7 +99,7 @@ Clés IndexedDB principales : `voyages`, `notes`, `liens`, `liens-vus`, `valise-
 - Dates au clavier (JJ/MM/AAAA) + bouton calendrier, précision jour/mois/année ; statut (prévu/réalisé) automatique selon les dates.
 - Base de villes complète (Mata-Utu doit être trouvable).
 - **Sauvegarde chiffrée conservée** (il a envisagé de l'enlever puis a choisi de la garder) .
-- Listes de base modifiables : valise (« + base ») et préparatifs (Réglages › Préparatifs de base, « modifier » / « + base » dans chaque voyage).
+- Une seule liste « Préparatifs et valise » (0.9.0) ; case « Garder pour les prochains voyages » ; Réglages › Préparatifs et valise de base.
 - Icône : l'avion sur fond blanc, agrandi.
 
 ## 8. Façon de travailler avec Chris
