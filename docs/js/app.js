@@ -76,7 +76,6 @@
   }
   function nettoyer() { const f = surFermeture; surFermeture = null; garde = modifie = false; if (f) f(); }
   function fermer() {
-    if (Od.Valise) Od.Valise.filtre = null;
     if (Od.Alarme) Od.Alarme.fermeture();
     $('#feuille').classList.remove('ouvert'); $('#voile').classList.remove('ouvert');
     precedent = null; nettoyer();
@@ -155,7 +154,8 @@
       const h = proche ? carteResa(prochain) : '';
       if (h) { z.innerHTML = h; return; }
       const dest = prochain.etapes[prochain.etapes.length - 1].n === prochain.etapes[0].n && prochain.etapes.length > 2 ? prochain.etapes[1] : prochain.etapes[prochain.etapes.length - 1];
-      z.innerHTML = `<button class="carte-info" data-voyage="${prochain.id}"><div class="ic">${ico(prochain.trajets[0]?.mode || 'avion')}</div><div><div class="k">Prochain départ</div><div class="v">${esc(prochain.titre || dest.n)}</div><div class="d">${prochain.debut ? `${esc(Od.date(prochain.debut))} · ${esc(Od.dans(prochain.debut))}` : 'dates à préciser'}</div></div>${prochain.valise && prochain.valise.length ? `<div class="r">${ico('valise')}<br><span class="num">${prochain.valise.filter(x => x.ok).length}/${prochain.valise.length}</span></div>` : ''}</button>`;
+      const va = Od.Avant && Od.Avant.valise(prochain);
+      z.innerHTML = `<button class="carte-info" data-voyage="${prochain.id}"><div class="ic">${ico(prochain.trajets[0]?.mode || 'avion')}</div><div><div class="k">Prochain départ</div><div class="v">${esc(prochain.titre || dest.n)}</div><div class="d">${prochain.debut ? `${esc(Od.date(prochain.debut))} · ${esc(Od.dans(prochain.debut))}` : 'dates à préciser'}</div></div>${va && va.total ? `<div class="r">${ico('valise')}<br><span class="num">${va.faits}/${va.total}</span></div>` : ''}</button>`;
       return;
     }
     const dernier = voyages.filter(v => v.statut === 'fait').sort((a, b) => b.debut.localeCompare(a.debut))[0];
@@ -299,13 +299,12 @@
     const S = {
       billets: ['Billets', Od.Prepa.sectionReservations(v)],
       itineraire: ['Itinéraire', `<div class="section-titre">Itinéraire · <span class="num">${Od.nombre(Od.kmVoyage(v))} km</span></div>${itineraire(v)}`],
-      avant: ['Avant de partir', Od.Avant.section(v)],
-      valise: [`Valise${v.valise && v.valise.length ? ` <span class="num">${v.valise.filter(x => x.ok).length}/${v.valise.length}</span>` : ''}`, Od.Valise.section(v)],
+      avant: [c ? 'Valise' : 'Préparatifs', Od.Avant.section(v)],
       budget: ['Budget', Od.Prepa.sectionBudget(v)],
       notes: ['Notes', Od.Notes.section({ type: 'voyage', voyageId: v.id })]
     };
     // en voyage et avant : les billets d'abord ; ensuite, ce sont les souvenirs
-    const ordre = (c ? ['billets', 'itineraire', 'valise', 'budget', 'notes'] : prevu ? ['billets', 'itineraire', 'avant', 'valise', 'budget', 'notes'] : ['itineraire', 'notes', 'billets', 'budget', 'valise']).filter(k => S[k][1]);
+    const ordre = (c ? ['billets', 'itineraire', 'avant', 'budget', 'notes'] : prevu ? ['billets', 'itineraire', 'avant', 'budget', 'notes'] : ['itineraire', 'notes', 'billets', 'budget', 'avant']).filter(k => S[k][1]);
     ouvrir({
       titre: v.titre, page: true,
       corps: `<div class="ligne-info f-dates">${esc(Od.periode(v))}<br>${etat}${v.demo ? ' · exemple' : ''}</div>
@@ -689,7 +688,8 @@
     const v = { id: edOrig ? edOrig.id : Od.id(), statut: Od.statutAuto(debut, fin || debut, ed.statut), debut: debut || '', fin: fin || debut || '', etapes, trajets };
     v.titre = (ed.titre || '').trim() || titreAuto(v);
     if (edOrig && edOrig.demo) v.demo = true;
-    if (edOrig) for (const k of ['valise', 'reservations', 'depenses', 'budget', 'avant', 'avantPerso', 'alarmeValise', 'alarmeVue']) if (edOrig[k]) v[k] = edOrig[k];
+    if (edOrig) for (const k of ['valise', 'reservations', 'depenses', 'budget', 'avant', 'avantPerso', 'retires', 'remplaces', 'prep', 'alarmeValise', 'alarmeVue']) if (edOrig[k]) v[k] = edOrig[k];
+    if (!edOrig) v.prep = 1; // liste commune préparatifs + valise
     const modif = !!edOrig, avantModif = voyages, orig = edOrig;
     voyages = edOrig ? voyages.map(x => (x.id === v.id ? v : x)) : [...voyages, v];
     if (!await sauver()) { voyages = avantModif; Od.nonEcrits.delete('voyages'); $('#non-enregistre').hidden = true; return err('Pas enregistré : la mémoire du téléphone est peut-être pleine. Libère de la place, puis touche de nouveau Enregistrer.'); }

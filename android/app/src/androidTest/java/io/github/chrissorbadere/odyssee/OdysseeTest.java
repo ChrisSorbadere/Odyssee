@@ -55,7 +55,8 @@ public class OdysseeTest {
     /** Nouvelle version installée par-dessus : tout est là */
     @Test public void b_nouvelle() throws Exception {
         ouvrir();
-        assertEquals("=0.8.0|Voyage test|Note test|5000|true|false", js("const v=Od.ui.voyages(),n=await Od.lire('notes'),p=await Od.lire('photo:p1');return [Od.VERSION,v[0].titre,n[0].titre,p.length,(await Od.cles()).includes('coffre'),!!document.querySelector('[data-onglet=coffre]')].join('|')"));
+        assertEquals("=0.9.0|Voyage test|Note test|5000|true|false", js("const v=Od.ui.voyages(),n=await Od.lire('notes'),p=await Od.lire('photo:p1');return [Od.VERSION,v[0].titre,n[0].titre,p.length,(await Od.cles()).includes('coffre'),!!document.querySelector('[data-onglet=coffre]')].join('|')"));
+        assertEquals("=true", js("await Od.Avant.pret;const v=Od.ui.voyages()[0];return Od.Avant.valise(v).manquants.join()==='Passeport'&&v.avantPerso.length===1&&v.retires.length>5"));
         assertEquals("=ZZ99TEST", js("const c=await Od.lire('coffre'),k=await Od.crypto.cle('ancien-mdp-1',c.sel,c.iter);return Od.crypto.objet(await Od.crypto.dechiffrer(k,c.docs))[0].numero"));
         assertEquals("=3", js("await Od.Alarme.toutPlanifier();return (await Od.plugin('LocalNotifications').getPending()).notifications.length"));
         // lecteur PDF dans la vraie WebView

@@ -291,6 +291,17 @@ button.dep{width:100%;text-align:left;justify-content:space-between}
 .av-actions{display:flex;flex-wrap:wrap;gap:6px;margin-left:30px}
 .mini-lien{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--c-trait);font-size:var(--t-2);color:var(--c-accent);text-decoration:none}
 .mini-lien svg.i{width:14px;height:14px}
+/* Préparatifs et valise : une seule liste */
+.av-tete{display:flex;align-items:flex-start}
+.av-type{margin-left:auto;flex:none;color:var(--c-accent);line-height:0;padding-top:4px}
+.av-type svg.i{width:18px;height:18px}
+.av-boutons{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 10px}
+#ae-t{min-height:0;height:76px}
+.av-vues{position:sticky;top:calc(-1 * var(--esp-2));z-index:2;background:var(--c-surface);padding:8px 0}
+.av-retires{margin-top:var(--esp-6);color:var(--c-texte-2)}
+.av-retires summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+.av-retires summary::before{content:'▸';margin-right:8px}
+.av-retires[open] summary::before{content:'▾'}
 
 /* Statistiques */
 .st-ligne{display:flex;align-items:center;gap:var(--esp-3);width:100%;min-height:48px;padding:8px 0;border-bottom:1px solid var(--c-bordure);text-align:left;color:var(--c-texte);font:inherit}
@@ -320,7 +331,6 @@ button.dep{width:100%;text-align:left;justify-content:space-between}
 .al-boutons{display:flex;gap:var(--esp-2);flex-wrap:wrap}
 .al-boutons .bouton{flex:1 1 auto}
 .al-info{margin-top:var(--esp-2)}
-.va-manque b{color:var(--c-accent)}
 .alerte-valise{display:flex;align-items:center;gap:10px;width:calc(100% - 2*var(--esp-5));margin:0 var(--esp-5) var(--esp-2);min-height:44px;padding:8px 14px;border-radius:var(--rayon-s);background:#f7cb751f;border:1px solid #f7cb7566;color:var(--c-texte);font-size:var(--t-2);text-align:left;transition:transform var(--duree) ease-out}
 .alerte-valise:active{transform:scale(.97)}
 .alerte-valise:focus-visible{outline:2px solid var(--c-accent);outline-offset:2px}
